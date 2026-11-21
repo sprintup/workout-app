@@ -28,7 +28,18 @@ export function matchesAutomaticReplacementEligibility(exercise, context) {
   ) {
     return false;
   }
-  return matchesDayTargetMuscles(exercise, context.dayId);
+  if (!matchesDayTargetMuscles(exercise, context.dayId)) return false;
+  // Total-body activators aren't tied to the circuit's muscles.
+  if (context.position === "optionalActivator") return true;
+  const circuit = gateways.week.current()?.days?.[context.dayId]
+    ?.circuits?.[context.circuitIndex];
+  const circuitMuscles = circuit
+    ? circuitTargetMuscles(context.dayId, circuit)
+    : [];
+  return (
+    !circuitMuscles.length ||
+    exercise.body_parts.some((part) => circuitMuscles.includes(part))
+  );
 }
 
 
@@ -46,31 +57,12 @@ export function defaultReplacementQuery(context) {
 }
 
 
-/**
- * 0 when the exercise works one of the circuit's own target muscles (or the
- * slot has none to match), 1 otherwise, so a circuit stays on its muscles.
- */
-function circuitMuscleMiss(exercise, circuitMuscles: string[]) {
-  if (!circuitMuscles.length) return 0;
-  return exercise.body_parts.some((part) => circuitMuscles.includes(part))
-    ? 0
-    : 1;
-}
-
-
 export function replacementOptions(query) {
   if (!query?.context) return [];
   const assignment = assignmentFor(query.context);
   const used = new Set(allAssignments().map((item) => item.exerciseId));
   if (assignment) used.delete(assignment.exerciseId);
   const search = query.search.trim();
-  const circuit = gateways.week.current()?.days?.[query.context.dayId]
-    ?.circuits?.[query.context.circuitIndex];
-  // Total-body activators aren't tied to the circuit's muscles.
-  const circuitMuscles =
-    circuit && query.context.position !== "optionalActivator"
-      ? circuitTargetMuscles(query.context.dayId, circuit)
-      : [];
 
   return gateways.exercises.all()
     .map((exercise) => ({
@@ -117,8 +109,6 @@ export function replacementOptions(query) {
       );
       return (
         first.searchScore - second.searchScore ||
-        circuitMuscleMiss(first.exercise, circuitMuscles) -
-          circuitMuscleMiss(second.exercise, circuitMuscles) ||
         firstCost - secondCost ||
         exerciseEffectivenessScore(second.exercise) -
           exerciseEffectivenessScore(first.exercise) ||

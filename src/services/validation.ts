@@ -1,7 +1,7 @@
 import { gateways } from "../gateways/registry";
-import { DAY_CONFIG } from "../data/training";
+import { DAY_CONFIG, TARGET_BODY_PARTS } from "../data/training";
 import { mainAssignments } from "../entities/circuits";
-import { idFor } from "../entities/exercise";
+import { idFor, normalizeBodyParts } from "../entities/exercise";
 import { normalizeWorkoutTarget, workoutTarget } from "../entities/targets";
 import { includesAny } from "../entities/text";
 import { transitionCost } from "../entities/transitions";
@@ -143,6 +143,13 @@ export function validateWeek(week) {
       circuitDefinitionsForTarget(targetId, qualificationUsed),
       dayData.bodyParts,
     );
+    const selectedMuscles = normalizeBodyParts(dayData.bodyParts);
+    const targetMuscles = selectedMuscles.length
+      ? selectedMuscles
+      : [...(TARGET_BODY_PARTS[targetId] || [])];
+    const isTargetFill = (assignment, exercise) =>
+      assignment.targetFill &&
+      exercise.body_parts.some((part) => targetMuscles.includes(part));
     dayData.circuits.forEach((circuit, circuitIndex) => {
       const definition = definitions[circuitIndex];
       const qualifiedAssignments = mainAssignments(circuit).map(
@@ -164,6 +171,7 @@ export function validateWeek(week) {
         if (
           exercise &&
           !assignment.manualOverride &&
+          !isTargetFill(assignment, exercise) &&
           !matchesSlot(exercise, slot)
         ) {
           issues.push(

@@ -5,7 +5,8 @@ import { increaseExerciseLoad, loadIncreasePrompt } from "../../src/interactors/
 import { completeRound } from "../../src/interactors/workout/complete-round";
 import { mainAssignments } from "../../src/entities/circuits";
 import { addRoundExercise } from "../../src/interactors/circuits/add-round-exercise";
-import { circuitTargetMuscles } from "../../src/services/targeting";
+import { randomReplaceExercise } from "../../src/interactors/circuits/random-replace-exercise";
+import { circuitTargetMuscles, targetBodyPartsForDay } from "../../src/services/targeting";
 import { createTestGateways } from "./fakes";
 
 function firstTrainingDay(gateways: ReturnType<typeof createTestGateways>) {
@@ -75,4 +76,40 @@ test("+ adds an exercise for the circuit's own target muscles", () => {
       });
     }
   }
+});
+
+test("generated weeks only use exercises for the day's target muscles", () => {
+  for (const seed of [1, 7, 23, 45, 99]) {
+    const gateways = createTestGateways({ seed });
+    for (const [dayId, day] of Object.entries(gateways.week.current().days)) {
+      if (day.rest) continue;
+      const targets = targetBodyPartsForDay(dayId as never);
+      for (const circuit of day.circuits)
+        for (const assignment of mainAssignments(circuit)) {
+          const exercise = gateways.exercises.find(assignment.exerciseId)!;
+          assert.ok(
+            exercise.body_parts.some((part) => targets.includes(part)),
+            `${dayId}: ${exercise.name} works none of ${targets.join(", ")}`,
+          );
+        }
+    }
+  }
+});
+
+test("shuffle stays on the circuit's muscles even after every exercise has been done", () => {
+  const gateways = createTestGateways({ seed: 7 });
+  for (const exercise of gateways.exercises.all())
+    gateways.exercises.stats(exercise.id).chosenCount = 3;
+  const { dayId, day } = firstTrainingDay(gateways);
+  day.circuits.forEach((circuit, circuitIndex) => {
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const muscles = circuitTargetMuscles(dayId, day.circuits[circuitIndex]);
+      const picked = randomReplaceExercise(gateways, { dayId, circuitIndex, position: "second" }).value;
+      if (!picked) continue;
+      assert.ok(
+        picked.body_parts.some((part) => muscles.includes(part)),
+        `${picked.name} works none of ${muscles.join(", ")}`,
+      );
+    }
+  });
 });

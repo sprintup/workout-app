@@ -133,6 +133,11 @@ export interface Assignment {
   locked: boolean;
   fixed: boolean;
   manualOverride?: boolean;
+  /**
+   * Generated from the day's target muscles because the slot's own list had
+   * too few on-target exercises; valid while it works a target muscle.
+   */
+  targetFill?: boolean;
   cycleLock?: boolean;
   rotationRepeat?: boolean;
   slotKey?: string | null;

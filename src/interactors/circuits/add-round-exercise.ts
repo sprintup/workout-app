@@ -11,8 +11,7 @@ import { replaceExercise, type ReplacementTarget } from "./replace-exercise";
 // As a user
 // When I press "+" to add an exercise to a circuit's rounds
 // Then the best unused exercise for the circuit's own target muscles joins
-//   the round (or, if none is left, the best one for today's other target
-//   muscles); a circuit holds at most four exercises
+//   the round; a circuit holds at most four exercises
 export function addRoundExercise(
   gateways: Gateways,
   input: { dayId: DayId; circuitIndex: number },
@@ -29,7 +28,7 @@ export function addRoundExercise(
     ?.exercise;
   if (!recommended) {
     return failed(
-      "No unused exercise targeting today's muscles is available for this circuit.",
+      "No unused exercise for this circuit's target muscles is available.",
     );
   }
   return replaceExercise(gateways, {

@@ -2700,10 +2700,20 @@
     score += (5 - exerciseEffectivenessScore(exercise)) * 12;
     return score;
   }
+  var MIN_SLOT_CANDIDATES = 4;
   function candidatesFor(slot, used) {
-    return gateways.exercises.all().filter(
-      (exercise) => !used.has(exercise.id) && !gateways.exercises.isHidden(exercise.id) && !gateways.exercises.isDeleted(exercise.id) && matchesSlot(exercise, slot)
+    const available = (exercise) => !used.has(exercise.id) && !gateways.exercises.isHidden(exercise.id) && !gateways.exercises.isDeleted(exercise.id);
+    const all = gateways.exercises.all();
+    const matching = all.filter(
+      (exercise) => available(exercise) && matchesSlot(exercise, slot)
     );
+    if (!slot.bodyPartFilter?.length || slot.label === ACTIVATOR_LABEL || matching.length >= MIN_SLOT_CANDIDATES)
+      return matching;
+    const listed = new Set(matching.map((exercise) => exercise.id));
+    const onTarget = all.filter(
+      (exercise) => available(exercise) && !listed.has(exercise.id) && !exercise.always_locked && (!slot.noEquipmentOnly || isEquipmentFreeExercise(exercise)) && exercise.body_parts.some((part) => slot.bodyPartFilter.includes(part))
+    );
+    return [...matching, ...onTarget];
   }
   function preservedAssignment(oldCircuit, position, slot, used, previousOverride = null) {
     const previous = previousOverride || (oldCircuit && ["first", "second"].includes(position) ? mainAssignments(oldCircuit).find(
@@ -2792,6 +2802,7 @@
     const makeAssignment = (exercise, slot, preserved) => ({
       exerciseId: exercise.id,
       slotLabel: slot.label,
+      ...!preserved && !matchesSlot(exercise, slot) && { targetFill: true },
       locked: Boolean(preserved?.locked || slot.alwaysLocked),
       fixed: Boolean(slot.alwaysLocked),
       manualOverride: Boolean(preserved?.manualOverride),
@@ -2825,6 +2836,7 @@
     return {
       exerciseId: selected.id,
       slotLabel: slot.label,
+      ...!preserved && !matchesSlot(selected, slot) && { targetFill: true },
       locked: Boolean(preserved?.locked),
       fixed: false,
       manualOverride: Boolean(preserved?.manualOverride),
@@ -2946,9 +2958,11 @@
     });
   }
   function generateDayCircuits(day, targetId, used, oldDay = null, bodyParts = []) {
+    const selected = normalizeBodyParts(bodyParts);
+    const targetMuscles = selected.length ? selected : [...TARGET_BODY_PARTS[targetId] || []];
     return withBodyPartFilter(
       circuitDefinitionsForTarget(targetId, used),
-      bodyParts
+      targetMuscles
     ).map((definition, index) => {
       var _a, _b;
       const oldCircuit = oldDay?.circuits?.[index];
@@ -3393,6 +3407,9 @@
         circuitDefinitionsForTarget(targetId, qualificationUsed),
         dayData.bodyParts
       );
+      const selectedMuscles = normalizeBodyParts(dayData.bodyParts);
+      const targetMuscles = selectedMuscles.length ? selectedMuscles : [...TARGET_BODY_PARTS[targetId] || []];
+      const isTargetFill = (assignment, exercise) => assignment.targetFill && exercise.body_parts.some((part) => targetMuscles.includes(part));
       dayData.circuits.forEach((circuit, circuitIndex) => {
         const definition = definitions[circuitIndex];
         const qualifiedAssignments = mainAssignments(circuit).map(
@@ -3406,7 +3423,7 @@
         );
         for (const [assignment, slot] of qualifiedAssignments) {
           const exercise = gateways.exercises.find(assignment.exerciseId);
-          if (exercise && !assignment.manualOverride && !matchesSlot(exercise, slot)) {
+          if (exercise && !assignment.manualOverride && !isTargetFill(assignment, exercise) && !matchesSlot(exercise, slot)) {
             issues.push(
               `${day.name} circuit ${circuit.number} contains ${exercise.name}, which is outside its ${workoutTarget(targetId).label} target.`
             );
@@ -4753,7 +4770,11 @@
     if (isNoEquipmentTarget(targetIdForDay(context.dayId)) && !isEquipmentFreeExercise(exercise)) {
       return false;
     }
-    return matchesDayTargetMuscles(exercise, context.dayId);
+    if (!matchesDayTargetMuscles(exercise, context.dayId)) return false;
+    if (context.position === "optionalActivator") return true;
+    const circuit = gateways.week.current()?.days?.[context.dayId]?.circuits?.[context.circuitIndex];
+    const circuitMuscles = circuit ? circuitTargetMuscles(context.dayId, circuit) : [];
+    return !circuitMuscles.length || exercise.body_parts.some((part) => circuitMuscles.includes(part));
   }
   function defaultReplacementQuery(context) {
     return {
@@ -4765,18 +4786,12 @@
       sides: "all"
     };
   }
-  function circuitMuscleMiss(exercise, circuitMuscles) {
-    if (!circuitMuscles.length) return 0;
-    return exercise.body_parts.some((part) => circuitMuscles.includes(part)) ? 0 : 1;
-  }
   function replacementOptions(query) {
     if (!query?.context) return [];
     const assignment = assignmentFor(query.context);
     const used = new Set(allAssignments().map((item) => item.exerciseId));
     if (assignment) used.delete(assignment.exerciseId);
     const search = query.search.trim();
-    const circuit = gateways.week.current()?.days?.[query.context.dayId]?.circuits?.[query.context.circuitIndex];
-    const circuitMuscles = circuit && query.context.position !== "optionalActivator" ? circuitTargetMuscles(query.context.dayId, circuit) : [];
     return gateways.exercises.all().map((exercise) => ({
       exercise,
       searchScore: fuzzyExerciseScore(exercise, search)
@@ -4801,7 +4816,7 @@
         second.exercise,
         query.context
       );
-      return first.searchScore - second.searchScore || circuitMuscleMiss(first.exercise, circuitMuscles) - circuitMuscleMiss(second.exercise, circuitMuscles) || firstCost - secondCost || exerciseEffectivenessScore(second.exercise) - exerciseEffectivenessScore(first.exercise) || gateways.exercises.stats(second.exercise.id).chosenCount - gateways.exercises.stats(first.exercise.id).chosenCount || first.exercise.name.localeCompare(second.exercise.name);
+      return first.searchScore - second.searchScore || firstCost - secondCost || exerciseEffectivenessScore(second.exercise) - exerciseEffectivenessScore(first.exercise) || gateways.exercises.stats(second.exercise.id).chosenCount - gateways.exercises.stats(first.exercise.id).chosenCount || first.exercise.name.localeCompare(second.exercise.name);
     }).map(({ exercise }) => ({
       exercise,
       alreadyUsed: used.has(exercise.id),
@@ -4911,7 +4926,7 @@
     const recommended = replacementOptions(defaultReplacementQuery(target))[0]?.exercise;
     if (!recommended) {
       return failed(
-        "No unused exercise targeting today's muscles is available for this circuit."
+        "No unused exercise for this circuit's target muscles is available."
       );
     }
     return replaceExercise(gateways2, {
@@ -4978,46 +4993,20 @@
     const eligible = replacementOptions(
       defaultReplacementQuery(target)
     ).map((option) => option.exercise);
-    let candidates = eligible.filter(
+    const neverDone = eligible.filter(
       (exercise) => gateways2.exercises.stats(exercise.id).chosenCount === 0
     );
-    let outsideTarget = false;
-    if (!candidates.length) {
-      const current = gateways2.exercises.find(assignment.exerciseId);
-      const used = new Set(allAssignments().map((item) => item.exerciseId));
-      used.delete(assignment.exerciseId);
-      const possibleOutside = gateways2.exercises.all().filter((exercise) => {
-        if (used.has(exercise.id) || exercise.id === assignment.exerciseId || gateways2.exercises.isHidden(exercise.id) || gateways2.exercises.isDeleted(exercise.id) || matchesAutomaticReplacementEligibility(exercise, input))
-          return false;
-        if (input.position === "optionalActivator" && !exercise.total_body_activator)
-          return false;
-        if (isNoEquipmentTarget(targetIdForDay(input.dayId)) && !isEquipmentFreeExercise(exercise))
-          return false;
-        if (!adjacentExercises(input).every(
-          (partner) => canCombine(exercise, partner)
-        ))
-          return false;
-        if (requiresBothSides(exercise) && otherCircuitExercises(input).some(requiresBothSides))
-          return false;
-        return true;
-      });
-      const sameBodyPart = possibleOutside.filter(
-        (exercise) => exercise.body_parts.some((part) => current.body_parts.includes(part))
-      );
-      candidates = sameBodyPart.length ? sameBodyPart : possibleOutside;
-      outsideTarget = candidates.length > 0;
-    }
-    if (!candidates.length) candidates = eligible;
+    const candidates = neverDone.length ? neverDone : eligible;
     if (!candidates.length) {
       return failed(
-        "No unused replacement is available for today's target muscles."
+        "No unused replacement for this circuit's target muscles is available."
       );
     }
     const selected = weightedRandomExercise(candidates);
     const result = replaceExercise(gateways2, {
       target,
       exerciseId: selected.id,
-      showAll: outsideTarget
+      showAll: false
     });
     return { ...result, value: selected };
   }
@@ -5464,7 +5453,7 @@
     const cycleId = gateways.week.current().days[dayId]?.cycleId;
     const favorites = gateways.favorites.all().filter((favorite) => favorite.cycleId === cycleId);
     const completedAt = (favorite) => favorite.lastCompletedAt ? Date.parse(favorite.lastCompletedAt) || 0 : 0;
-    return favorites.sort((a, b) => completedAt(b) - completedAt(a));
+    return favorites.sort((a, b) => completedAt(a) - completedAt(b));
   }
   function recordFavoriteCompletion(dayId, circuit, completed) {
     const signature = favoriteSignature(circuit);

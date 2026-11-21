@@ -70,7 +70,7 @@ test("typing a score clears this week's thumbs for that exercise", () => {
   assert.deepEqual(gateways.exercises.ratings(), {});
 });
 
-test("favorites are listed most recently completed first, and unchecking undoes it", () => {
+test("favorites are listed with the most recently completed last, and unchecking undoes it", () => {
   const gateways = createTestGateways();
   const [dayId] = trainingDays(gateways);
   toggleFavoriteCircuit(gateways, { dayId, circuitIndex: 0, name: "First" });
@@ -87,10 +87,10 @@ test("favorites are listed most recently completed first, and unchecking undoes 
   finish(2);
   gateways.clock.set("2026-10-12T09:45:00");
   finish(1);
-  assert.deepEqual(names(), ["Second", "Third", "First"]);
+  assert.deepEqual(names(), ["First", "Third", "Second"]);
 
   completeRound(gateways, { dayId, circuitIndex: 1, round: 2, completed: false });
-  assert.deepEqual(names(), ["Third", "First", "Second"], "reopening undoes the completion");
+  assert.deepEqual(names(), ["First", "Second", "Third"], "reopening undoes the completion");
 });
 
 test("a favorite saved from one circuit can be used in any circuit that day", () => {

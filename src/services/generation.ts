@@ -1,9 +1,13 @@
 import { gateways } from "../gateways/registry";
 import { ACTIVATOR_LABEL, DEFAULT_WORKOUT_DURATION_MS } from "../config/constants";
-import { DAY_CONFIG } from "../data/training";
+import { DAY_CONFIG, TARGET_BODY_PARTS } from "../data/training";
 import { isEquipmentFreeExercise, mainAssignments } from "../entities/circuits";
 import { cycleDisplayName, cycleTargetLabel } from "../entities/cycles";
-import { exerciseEffectivenessScore, idFor } from "../entities/exercise";
+import {
+  exerciseEffectivenessScore,
+  idFor,
+  normalizeBodyParts,
+} from "../entities/exercise";
 import { normalizeWorkoutTarget } from "../entities/targets";
 import { transitionCost } from "../entities/transitions";
 import { cycleForId, normalizeCycleOverrides, scheduleCycles } from "./cycle-schedule";
@@ -78,14 +82,40 @@ export function exerciseScore(exercise, slot, recent) {
 }
 
 
+/** Fewer slot matches than this and other on-target exercises join in. */
+const MIN_SLOT_CANDIDATES = 4;
+
+/**
+ * Exercises that can fill a slot. With a target-muscle filter, a slot whose
+ * own list has too few on-target exercises (a hinge slot on a back day) is
+ * topped up with any other exercise for those muscles, so a circuit never
+ * leaves the day's target muscles.
+ */
 export function candidatesFor(slot, used) {
-  return gateways.exercises.all().filter(
-    (exercise) =>
-      !used.has(exercise.id) &&
-      !gateways.exercises.isHidden(exercise.id) &&
-      !gateways.exercises.isDeleted(exercise.id) &&
-      matchesSlot(exercise, slot),
+  const available = (exercise) =>
+    !used.has(exercise.id) &&
+    !gateways.exercises.isHidden(exercise.id) &&
+    !gateways.exercises.isDeleted(exercise.id);
+  const all = gateways.exercises.all();
+  const matching = all.filter(
+    (exercise) => available(exercise) && matchesSlot(exercise, slot),
   );
+  if (
+    !slot.bodyPartFilter?.length ||
+    slot.label === ACTIVATOR_LABEL ||
+    matching.length >= MIN_SLOT_CANDIDATES
+  )
+    return matching;
+  const listed = new Set(matching.map((exercise) => exercise.id));
+  const onTarget = all.filter(
+    (exercise) =>
+      available(exercise) &&
+      !listed.has(exercise.id) &&
+      !exercise.always_locked &&
+      (!slot.noEquipmentOnly || isEquipmentFreeExercise(exercise)) &&
+      exercise.body_parts.some((part) => slot.bodyPartFilter.includes(part)),
+  );
+  return [...matching, ...onTarget];
 }
 
 
@@ -219,6 +249,7 @@ export function choosePair(firstSlot, secondSlot, used, oldCircuit) {
   const makeAssignment = (exercise, slot, preserved) => ({
     exerciseId: exercise.id,
     slotLabel: slot.label,
+    ...(!preserved && !matchesSlot(exercise, slot) && { targetFill: true }),
     locked: Boolean(preserved?.locked || slot.alwaysLocked),
     fixed: Boolean(slot.alwaysLocked),
     manualOverride: Boolean(preserved?.manualOverride),
@@ -281,6 +312,7 @@ export function chooseExtra(
   return {
     exerciseId: selected.id,
     slotLabel: slot.label,
+    ...(!preserved && !matchesSlot(selected, slot) && { targetFill: true }),
     locked: Boolean(preserved?.locked),
     fixed: false,
     manualOverride: Boolean(preserved?.manualOverride),
@@ -452,9 +484,15 @@ export function generateDayCircuits(
   oldDay = null,
   bodyParts = [],
 ) {
+  // Every slot stays on the day's target muscles: the cycle's own selection,
+  // or the target's defaults.
+  const selected = normalizeBodyParts(bodyParts);
+  const targetMuscles = selected.length
+    ? selected
+    : [...(TARGET_BODY_PARTS[targetId] || [])];
   return withBodyPartFilter(
     circuitDefinitionsForTarget(targetId, used),
-    bodyParts,
+    targetMuscles,
   ).map((definition, index) => {
     const oldCircuit = oldDay?.circuits?.[index];
     const pair = choosePair(

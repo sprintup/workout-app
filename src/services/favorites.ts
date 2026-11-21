@@ -14,8 +14,9 @@ export function favoriteSignature(circuit) {
 
 
 /**
- * Favorites saved from any circuit of the day's cycle, most recently
- * completed first; ones never completed follow in the order they were saved.
+ * Favorites saved from any circuit of the day's cycle, the one completed
+ * longest ago first and the most recently completed last; ones never
+ * completed come first, in the order they were saved.
  */
 export function favoritesForDay(dayId) {
   const cycleId = gateways.week.current().days[dayId]?.cycleId;
@@ -25,7 +26,7 @@ export function favoritesForDay(dayId) {
   const completedAt = (favorite) =>
     favorite.lastCompletedAt ? Date.parse(favorite.lastCompletedAt) || 0 : 0;
   // Array.prototype.sort is stable, so ties keep their saved order.
-  return favorites.sort((a, b) => completedAt(b) - completedAt(a));
+  return favorites.sort((a, b) => completedAt(a) - completedAt(b));
 }
 
 

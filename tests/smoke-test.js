@@ -1738,6 +1738,24 @@ async function main() {
       ),
     );
     usedIds.delete(currentId);
+    // The swap list keeps a circuit on its own muscles: the day's target
+    // muscles that the circuit's exercises work.
+    const eligibilityCircuit = eligibilityState.week.days[dayId].circuits[0];
+    const circuitWorked = new Set(
+      [
+        eligibilityCircuit.first,
+        eligibilityCircuit.second,
+        ...eligibilityCircuit.extras,
+      ].flatMap(
+        (assignment) =>
+          [...equipmentEligibilityApp.Basement45.exercises].find(
+            (exercise) => exercise.id === assignment.exerciseId,
+          )?.body_parts || [],
+      ),
+    );
+    const circuitMuscles = targetMuscles.filter((part) =>
+      circuitWorked.has(part),
+    );
     const expectedFtIds = [...equipmentEligibilityApp.Basement45.exercises]
       .filter(
         (exercise) =>
@@ -1746,14 +1764,14 @@ async function main() {
           !eligibilityState.hiddenExerciseIds.includes(exercise.id) &&
           !eligibilityState.deletedExerciseIds.includes(exercise.id) &&
           exercise.equipment_varieties.includes("Functional trainer") &&
-          exercise.body_parts.some((part) => targetMuscles.includes(part)),
+          exercise.body_parts.some((part) => circuitMuscles.includes(part)),
       )
       .map((exercise) => exercise.id)
       .sort();
     assert.deepEqual(
       ftIds.slice().sort(),
       expectedFtIds,
-      `${dayId} should list every unused FT exercise matching at least one target muscle`,
+      `${dayId} should list every unused FT exercise matching at least one of the circuit's muscles`,
     );
     assert.ok(resultHtml.includes("<em>Muscles</em>"));
     assert.ok(resultHtml.includes("<em>Equipment</em>"));
