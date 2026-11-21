@@ -300,10 +300,13 @@ export interface FavoriteCircuit {
   signature: string;
   assignments: Assignment[];
   savedAt: string;
-  /** When a circuit matching this favorite last had all its rounds done. */
-  lastCompletedAt?: string;
+  /**
+   * When a circuit matching this favorite last had all its rounds done;
+   * null when it never has (older favorites are migrated to null).
+   */
+  lastCompletedAt?: string | null;
   /** The value before that, so unchecking a round can undo the update. */
-  previousCompletedAt?: string;
+  previousCompletedAt?: string | null;
 }
 
 // ---------------------------------------------------------------------------

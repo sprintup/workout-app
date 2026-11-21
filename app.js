@@ -3510,6 +3510,9 @@
     }
     return cycles;
   }
+  function validIsoDate(value) {
+    return typeof value === "string" && !Number.isNaN(Date.parse(value)) ? value : null;
+  }
   function normalizeState(candidate) {
     var _a, _b;
     gateways.exercises.rebuildCatalog(
@@ -3605,6 +3608,10 @@
           (assignment) => `${assignment.exerciseId}:${assignment.reps}:${assignment.repBasis}`
         ).join("|")
       };
+      migrated.lastCompletedAt = validIsoDate(favorite.lastCompletedAt);
+      migrated.previousCompletedAt = validIsoDate(
+        favorite.previousCompletedAt
+      );
       delete migrated.totalScore;
       delete migrated.bridge;
       return migrated;
@@ -5468,11 +5475,14 @@
         if (completed)
           return {
             ...favorite,
-            previousCompletedAt: favorite.lastCompletedAt,
+            previousCompletedAt: favorite.lastCompletedAt ?? null,
             lastCompletedAt: now
           };
-        const { previousCompletedAt, ...rest } = favorite;
-        return { ...rest, lastCompletedAt: previousCompletedAt };
+        return {
+          ...favorite,
+          lastCompletedAt: favorite.previousCompletedAt ?? null,
+          previousCompletedAt: null
+        };
       })
     );
   }

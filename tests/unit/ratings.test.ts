@@ -93,6 +93,32 @@ test("favorites are listed with the most recently completed last, and unchecking
   assert.deepEqual(names(), ["First", "Second", "Third"], "reopening undoes the completion");
 });
 
+test("favorites saved before completion dates load as never completed", () => {
+  const gateways = createTestGateways();
+  const [dayId] = trainingDays(gateways);
+  toggleFavoriteCircuit(gateways, { dayId, circuitIndex: 0, name: "Old one" });
+  toggleFavoriteCircuit(gateways, { dayId, circuitIndex: 1, name: "Done one" });
+  const state = JSON.parse(JSON.stringify(gateways.appState.current()));
+  for (const favorite of state.favoriteCircuits) {
+    delete favorite.lastCompletedAt;
+    delete favorite.previousCompletedAt;
+  }
+  state.favoriteCircuits[1].lastCompletedAt = "2026-10-01T08:00:00.000Z";
+  state.favoriteCircuits.push({ ...state.favoriteCircuits[0], id: "bad", name: "Bad date", lastCompletedAt: "soon" });
+
+  gateways.appState.restore(state);
+  const favorites = gateways.favorites.all();
+
+  assert.equal(favorites.find((favorite) => favorite.name === "Old one")!.lastCompletedAt, null);
+  assert.equal(favorites.find((favorite) => favorite.name === "Bad date")!.lastCompletedAt, null);
+  assert.equal(favorites.find((favorite) => favorite.name === "Done one")!.lastCompletedAt, "2026-10-01T08:00:00.000Z");
+  assert.deepEqual(
+    favoritesForDay(dayId).map((favorite) => favorite.name),
+    ["Old one", "Bad date", "Done one"],
+    "never-completed favorites are at the top",
+  );
+});
+
 test("a favorite saved from one circuit can be used in any circuit that day", () => {
   const gateways = createTestGateways();
   const [dayId] = trainingDays(gateways);

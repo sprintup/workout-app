@@ -49,11 +49,14 @@ export function recordFavoriteCompletion(dayId, circuit, completed: boolean) {
       if (completed)
         return {
           ...favorite,
-          previousCompletedAt: favorite.lastCompletedAt,
+          previousCompletedAt: favorite.lastCompletedAt ?? null,
           lastCompletedAt: now,
         };
-      const { previousCompletedAt, ...rest } = favorite;
-      return { ...rest, lastCompletedAt: previousCompletedAt };
+      return {
+        ...favorite,
+        lastCompletedAt: favorite.previousCompletedAt ?? null,
+        previousCompletedAt: null,
+      };
     }),
   );
 }

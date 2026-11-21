@@ -107,6 +107,14 @@ export function normalizeCycles(values): Cycle[] {
 }
 
 
+/** An ISO date string when the value is a real date, otherwise null. */
+function validIsoDate(value): string | null {
+  return typeof value === "string" && !Number.isNaN(Date.parse(value))
+    ? value
+    : null;
+}
+
+
 export function normalizeState(candidate) {
   gateways.exercises.rebuildCatalog(
     candidate.customExercises || [],
@@ -255,6 +263,12 @@ export function normalizeState(candidate) {
               )
               .join("|"),
           };
+          // Favorites saved before completion dates existed (or holding
+          // something that isn't a date) start as never completed: blank.
+          migrated.lastCompletedAt = validIsoDate(favorite.lastCompletedAt);
+          migrated.previousCompletedAt = validIsoDate(
+            favorite.previousCompletedAt,
+          );
           delete migrated.totalScore;
           delete migrated.bridge;
           return migrated;
