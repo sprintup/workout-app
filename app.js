@@ -2507,6 +2507,16 @@
       ).length
     }));
   }
+  function circuitTargetMuscles(dayId, circuit) {
+    const workedMuscles = new Set(
+      mainAssignments(circuit).flatMap(
+        (assignment) => gateways.exercises.find(assignment.exerciseId)?.body_parts || []
+      )
+    );
+    return targetBodyPartsForDay(dayId).filter(
+      (part) => workedMuscles.has(part)
+    );
+  }
   function matchesDayTargetMuscles(exercise, dayId) {
     const targetParts = targetBodyPartsForDay(dayId);
     return exercise.body_parts.some((part) => targetParts.includes(part));
@@ -4755,12 +4765,18 @@
       sides: "all"
     };
   }
+  function circuitMuscleMiss(exercise, circuitMuscles) {
+    if (!circuitMuscles.length) return 0;
+    return exercise.body_parts.some((part) => circuitMuscles.includes(part)) ? 0 : 1;
+  }
   function replacementOptions(query) {
     if (!query?.context) return [];
     const assignment = assignmentFor(query.context);
     const used = new Set(allAssignments().map((item) => item.exerciseId));
     if (assignment) used.delete(assignment.exerciseId);
     const search = query.search.trim();
+    const circuit = gateways.week.current()?.days?.[query.context.dayId]?.circuits?.[query.context.circuitIndex];
+    const circuitMuscles = circuit && query.context.position !== "optionalActivator" ? circuitTargetMuscles(query.context.dayId, circuit) : [];
     return gateways.exercises.all().map((exercise) => ({
       exercise,
       searchScore: fuzzyExerciseScore(exercise, search)
@@ -4785,7 +4801,7 @@
         second.exercise,
         query.context
       );
-      return first.searchScore - second.searchScore || firstCost - secondCost || exerciseEffectivenessScore(second.exercise) - exerciseEffectivenessScore(first.exercise) || gateways.exercises.stats(second.exercise.id).chosenCount - gateways.exercises.stats(first.exercise.id).chosenCount || first.exercise.name.localeCompare(second.exercise.name);
+      return first.searchScore - second.searchScore || circuitMuscleMiss(first.exercise, circuitMuscles) - circuitMuscleMiss(second.exercise, circuitMuscles) || firstCost - secondCost || exerciseEffectivenessScore(second.exercise) - exerciseEffectivenessScore(first.exercise) || gateways.exercises.stats(second.exercise.id).chosenCount - gateways.exercises.stats(first.exercise.id).chosenCount || first.exercise.name.localeCompare(second.exercise.name);
     }).map(({ exercise }) => ({
       exercise,
       alreadyUsed: used.has(exercise.id),
@@ -5446,8 +5462,29 @@
   }
   function favoritesForDay(dayId) {
     const cycleId = gateways.week.current().days[dayId]?.cycleId;
-    return gateways.favorites.all().filter(
-      (favorite) => favorite.cycleId === cycleId
+    const favorites = gateways.favorites.all().filter((favorite) => favorite.cycleId === cycleId);
+    const completedAt = (favorite) => favorite.lastCompletedAt ? Date.parse(favorite.lastCompletedAt) || 0 : 0;
+    return favorites.sort((a, b) => completedAt(b) - completedAt(a));
+  }
+  function recordFavoriteCompletion(dayId, circuit, completed) {
+    const signature = favoriteSignature(circuit);
+    const matching = new Set(
+      favoritesForDay(dayId).filter((favorite) => favorite.signature === signature).map((favorite) => favorite.id)
+    );
+    if (!matching.size) return;
+    const now = gateways.clock.nowIso();
+    gateways.favorites.replaceAll(
+      gateways.favorites.all().map((favorite) => {
+        if (!matching.has(favorite.id)) return favorite;
+        if (completed)
+          return {
+            ...favorite,
+            previousCompletedAt: favorite.lastCompletedAt,
+            lastCompletedAt: now
+          };
+        const { previousCompletedAt, ...rest } = favorite;
+        return { ...rest, lastCompletedAt: previousCompletedAt };
+      })
     );
   }
   function isFavoriteCircuit(dayId, circuit) {
@@ -6095,9 +6132,11 @@
     const isComplete = isCircuitComplete(circuit);
     if (!wasComplete && isComplete && !circuit.completionCredited) {
       updateLoadProgress(gateways2, circuit, 1);
+      recordFavoriteCompletion(input.dayId, circuit, true);
       circuit.completionCredited = true;
     } else if (wasComplete && !isComplete && circuit.completionCredited) {
       updateLoadProgress(gateways2, circuit, -1);
+      recordFavoriteCompletion(input.dayId, circuit, false);
       circuit.completionCredited = false;
     }
     if (allRoundsComplete(day)) pauseWorkoutTimer(day);
@@ -6620,6 +6659,14 @@
   }
 
   // src/ui/dialogs/favorites.ts
+  function lastCompletedLabel(favorite) {
+    if (!favorite.lastCompletedAt) return "Not completed yet";
+    const date = new Date(favorite.lastCompletedAt).toLocaleDateString(void 0, {
+      month: "short",
+      day: "numeric"
+    });
+    return `Last completed ${date}`;
+  }
   function renderFavoriteResults() {
     const target = ui.favoriteTarget;
     if (!target) return;
@@ -6627,7 +6674,7 @@
     document.getElementById("favorite-results").innerHTML = favorites.length ? favorites.map((favorite) => {
       const reason = favoriteUnavailableReason(favorite, target);
       return `<article class="favorite-option">
-            <div><strong>${escapeHtml(favorite.name)}</strong><small>${favorite.exerciseNames.map(escapeHtml).join(" \xB7 ")}</small>${reason ? `<span class="favorite-warning">${escapeHtml(reason)}</span>` : ""}</div>
+            <div><strong>${escapeHtml(favorite.name)}</strong><small>${favorite.exerciseNames.map(escapeHtml).join(" \xB7 ")}</small><small class="favorite-last-done">${escapeHtml(lastCompletedLabel(favorite))}</small>${reason ? `<span class="favorite-warning">${escapeHtml(reason)}</span>` : ""}</div>
             <button class="library-action" type="button" data-action="apply-favorite-circuit" data-favorite-id="${favorite.id}" ${reason ? "disabled" : ""}>Use circuit</button>
             <button class="library-action delete" type="button" data-action="delete-favorite-circuit" data-favorite-id="${favorite.id}">Remove</button>
           </article>`;
@@ -7197,18 +7244,8 @@
           ${loadProgressMarkup}
         </div>
       </div>
-      <label class="exercise-note"><span>Notes</span><input data-setting="notes" data-exercise-id="${exercise.id}" value="${escapeHtml(settings.notes)}" maxlength="1000" placeholder="Add a cue or note" aria-label="Notes for ${escapeHtml(exercise.name)}" /></label>
+      <label class="exercise-note${String(settings.notes || "").trim() ? " has-note" : ""}"><span>Notes</span><input data-setting="notes" data-exercise-id="${exercise.id}" value="${escapeHtml(settings.notes)}" maxlength="1000" placeholder="Add a cue or note" aria-label="Notes for ${escapeHtml(exercise.name)}" /></label>
     </div>`;
-  }
-  function circuitTargetMuscles(dayId, circuit) {
-    const workedMuscles = new Set(
-      mainAssignments(circuit).flatMap(
-        (assignment) => gateways.exercises.find(assignment.exerciseId)?.body_parts || []
-      )
-    );
-    return targetBodyPartsForDay(dayId).filter(
-      (part) => workedMuscles.has(part)
-    );
   }
   function renderCircuit(dayId, circuit, circuitIndex) {
     const assignments = mainAssignments(circuit);
@@ -8744,6 +8781,9 @@ Save anyway?`))
       renderReplacementResults();
     }
   }
+  function showNoteState(input) {
+    input.closest?.(".exercise-note")?.classList.toggle("has-note", Boolean(input.value.trim()));
+  }
   function resetLoadProgressDisplay(input) {
     input.closest?.(".load-field")?.classList.toggle("has-recommended-weight", Boolean(input.value.trim()));
     const progress = input.closest?.(".load-control")?.querySelector?.(".load-progression");
@@ -8806,6 +8846,7 @@ Save anyway?`))
         updateExerciseLog(gateways, { exerciseId, field: setting, value: target.value })
       );
       if (setting === "weight") resetLoadProgressDisplay(target);
+      if (setting === "notes") showNoteState(target);
       return;
     }
     if (target.id === "library-search") {

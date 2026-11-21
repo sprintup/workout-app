@@ -10,7 +10,7 @@ import { libraryTotalCount, ratingKey } from "../../services/exercise-catalog";
 import { favoritesForDay, isFavoriteCircuit } from "../../services/favorites";
 import { assignmentRepBasis, assignmentReps, circuitTotalReps } from "../../services/reps";
 import { isCooldownDue, nextCooldownDueKey } from "../../services/routine-schedule";
-import { targetBodyPartsForDay } from "../../services/targeting";
+import { circuitTargetMuscles, targetBodyPartsForDay } from "../../services/targeting";
 import { displayDay } from "../../services/week";
 import { formatDueDate } from "../format";
 import { escapeHtml } from "../html";
@@ -225,21 +225,8 @@ export function renderExerciseItem(assignment, context) {
           ${loadProgressMarkup}
         </div>
       </div>
-      <label class="exercise-note"><span>Notes</span><input data-setting="notes" data-exercise-id="${exercise.id}" value="${escapeHtml(settings.notes)}" maxlength="1000" placeholder="Add a cue or note" aria-label="Notes for ${escapeHtml(exercise.name)}" /></label>
+      <label class="exercise-note${String(settings.notes || "").trim() ? " has-note" : ""}"><span>Notes</span><input data-setting="notes" data-exercise-id="${exercise.id}" value="${escapeHtml(settings.notes)}" maxlength="1000" placeholder="Add a cue or note" aria-label="Notes for ${escapeHtml(exercise.name)}" /></label>
     </div>`;
-}
-
-
-export function circuitTargetMuscles(dayId, circuit) {
-  const workedMuscles = new Set(
-    mainAssignments(circuit).flatMap(
-      (assignment) =>
-        gateways.exercises.find(assignment.exerciseId)?.body_parts || [],
-    ),
-  );
-  return targetBodyPartsForDay(dayId).filter((part) =>
-    workedMuscles.has(part),
-  );
 }
 
 

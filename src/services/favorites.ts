@@ -13,11 +13,47 @@ export function favoriteSignature(circuit) {
 }
 
 
-/** Favorites saved from any circuit of the day's cycle. */
+/**
+ * Favorites saved from any circuit of the day's cycle, most recently
+ * completed first; ones never completed follow in the order they were saved.
+ */
 export function favoritesForDay(dayId) {
   const cycleId = gateways.week.current().days[dayId]?.cycleId;
-  return gateways.favorites.all().filter(
-    (favorite) => favorite.cycleId === cycleId,
+  const favorites = gateways.favorites
+    .all()
+    .filter((favorite) => favorite.cycleId === cycleId);
+  const completedAt = (favorite) =>
+    favorite.lastCompletedAt ? Date.parse(favorite.lastCompletedAt) || 0 : 0;
+  // Array.prototype.sort is stable, so ties keep their saved order.
+  return favorites.sort((a, b) => completedAt(b) - completedAt(a));
+}
+
+
+/**
+ * Records (or, when a finished circuit is reopened, undoes) a completion on
+ * every favorite of the day's cycle that this circuit matches.
+ */
+export function recordFavoriteCompletion(dayId, circuit, completed: boolean) {
+  const signature = favoriteSignature(circuit);
+  const matching = new Set(
+    favoritesForDay(dayId)
+      .filter((favorite) => favorite.signature === signature)
+      .map((favorite) => favorite.id),
+  );
+  if (!matching.size) return;
+  const now = gateways.clock.nowIso();
+  gateways.favorites.replaceAll(
+    gateways.favorites.all().map((favorite) => {
+      if (!matching.has(favorite.id)) return favorite;
+      if (completed)
+        return {
+          ...favorite,
+          previousCompletedAt: favorite.lastCompletedAt,
+          lastCompletedAt: now,
+        };
+      const { previousCompletedAt, ...rest } = favorite;
+      return { ...rest, lastCompletedAt: previousCompletedAt };
+    }),
   );
 }
 

@@ -1,6 +1,7 @@
 import { gateways } from "../gateways/registry";
 import { SLOTS, namesMatching } from "../data/slots";
 import { BODY_PART_OPTIONS, DAY_CONFIG, TARGET_BODY_PARTS } from "../data/training";
+import { mainAssignments } from "../entities/circuits";
 import { targetBodyPartsForCycle } from "../entities/cycles";
 import { idFor, normalizeBodyParts } from "../entities/exercise";
 import { normalizeWorkoutTarget, workoutTarget } from "../entities/targets";
@@ -34,6 +35,20 @@ export function bodyPartCoverage() {
       targetBodyPartsForCycle(cycle).includes(bodyPart),
     ).length,
   }));
+}
+
+
+/** The day's target muscles that this circuit's exercises work. */
+export function circuitTargetMuscles(dayId, circuit) {
+  const workedMuscles = new Set(
+    mainAssignments(circuit).flatMap(
+      (assignment) =>
+        gateways.exercises.find(assignment.exerciseId)?.body_parts || [],
+    ),
+  );
+  return targetBodyPartsForDay(dayId).filter((part) =>
+    workedMuscles.has(part),
+  );
 }
 
 

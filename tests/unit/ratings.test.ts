@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { applyFavoriteCircuit } from "../../src/interactors/favorites/apply-favorite-circuit";
 import { toggleFavoriteCircuit } from "../../src/interactors/favorites/toggle-favorite-circuit";
+import { completeRound } from "../../src/interactors/workout/complete-round";
 import { rateExercise } from "../../src/interactors/workout/rate-exercise";
 import { setExerciseEffectiveness } from "../../src/interactors/workout/set-exercise-effectiveness";
 import { updateExerciseEffectiveness } from "../../src/services/exercise-catalog";
@@ -67,6 +68,29 @@ test("typing a score clears this week's thumbs for that exercise", () => {
   setExerciseEffectiveness(gateways, { exerciseId, score: 2 });
 
   assert.deepEqual(gateways.exercises.ratings(), {});
+});
+
+test("favorites are listed most recently completed first, and unchecking undoes it", () => {
+  const gateways = createTestGateways();
+  const [dayId] = trainingDays(gateways);
+  toggleFavoriteCircuit(gateways, { dayId, circuitIndex: 0, name: "First" });
+  toggleFavoriteCircuit(gateways, { dayId, circuitIndex: 1, name: "Second" });
+  toggleFavoriteCircuit(gateways, { dayId, circuitIndex: 2, name: "Third" });
+  const names = () => favoritesForDay(dayId).map((favorite) => favorite.name);
+  const finish = (circuitIndex, completed = true) => {
+    for (const round of [0, 1, 2])
+      completeRound(gateways, { dayId, circuitIndex, round, completed });
+  };
+  assert.deepEqual(names(), ["First", "Second", "Third"], "saved order until completed");
+
+  gateways.clock.set("2026-10-12T09:30:00");
+  finish(2);
+  gateways.clock.set("2026-10-12T09:45:00");
+  finish(1);
+  assert.deepEqual(names(), ["Second", "Third", "First"]);
+
+  completeRound(gateways, { dayId, circuitIndex: 1, round: 2, completed: false });
+  assert.deepEqual(names(), ["Third", "First", "Second"], "reopening undoes the completion");
 });
 
 test("a favorite saved from one circuit can be used in any circuit that day", () => {

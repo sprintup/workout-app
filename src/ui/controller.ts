@@ -699,6 +699,13 @@ export function handleChange(event) {
   }
 }
 
+/** Highlights an exercise note once it has text. */
+function showNoteState(input) {
+  input
+    .closest?.(".exercise-note")
+    ?.classList.toggle("has-note", Boolean(input.value.trim()));
+}
+
 /** Clears the load progression marks after the load is typed over. */
 function resetLoadProgressDisplay(input) {
   input
@@ -767,6 +774,7 @@ export function handleInput(event) {
       updateExerciseLog(gateways, { exerciseId, field: setting, value: target.value }),
     );
     if (setting === "weight") resetLoadProgressDisplay(target);
+    if (setting === "notes") showNoteState(target);
     return;
   }
 

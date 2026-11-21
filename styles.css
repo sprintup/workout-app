@@ -1335,6 +1335,18 @@ svg {
   font-size: 0.7rem;
 }
 
+.exercise-note.has-note span {
+  color: #754915;
+}
+
+.exercise-note.has-note input {
+  border-color: #c38a40;
+  background: #fff0cc;
+  box-shadow: inset 3px 0 0 #c38a40;
+  color: #4a2e0c;
+  font-weight: 700;
+}
+
 .compact-field small {
   color: var(--ink-soft);
   font-size: 0.6rem;
@@ -3514,6 +3526,10 @@ svg {
   margin-top: 0.2rem;
   color: var(--ink-soft);
   font-size: 0.65rem;
+}
+
+.favorite-option .favorite-last-done {
+  font-weight: 700;
 }
 
 .favorite-warning {

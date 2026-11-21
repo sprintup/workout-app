@@ -10,8 +10,9 @@ import { replaceExercise, type ReplacementTarget } from "./replace-exercise";
 
 // As a user
 // When I press "+" to add an exercise to a circuit's rounds
-// Then the best unused exercise for today's target muscles joins the round
-//   (a circuit holds at most four exercises)
+// Then the best unused exercise for the circuit's own target muscles joins
+//   the round (or, if none is left, the best one for today's other target
+//   muscles); a circuit holds at most four exercises
 export function addRoundExercise(
   gateways: Gateways,
   input: { dayId: DayId; circuitIndex: number },
