@@ -33,7 +33,7 @@ export function renderTabs() {
       ? "Rest day"
       : `${completeCount} of 3 circuits complete`;
     const cardio = cardioStatusForDay(day.id);
-    const cardioOff = cardio.goalMetBefore && !cardio.completed;
+    const cardioOff = cardio.goalMet && !cardio.completed;
     const cardioRest =
       !cardioOff && !cardio.completed && cardio.plannedMinutes === 0;
     const cardioLabel = cardioOff
@@ -372,7 +372,7 @@ export function renderAuxiliaryRow(dayId) {
 export function renderCardioRow(dayId) {
   const status = cardioStatusForDay(dayId);
   const goal = gateways.cardio.settings().weeklyGoalMinutes;
-  const dayOff = status.goalMetBefore && !status.completed;
+  const dayOff = status.goalMet && !status.completed;
   const restDay = !dayOff && !status.completed && status.plannedMinutes === 0;
   const rowClass = [
     "routine-row cardio-routine",

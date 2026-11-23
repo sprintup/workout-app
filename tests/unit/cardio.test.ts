@@ -55,6 +55,24 @@ test("once the goal is met the following days are cardio days off", () => {
   assert.equal(cardioStatusForDay("friday").plannedMinutes, 0);
 });
 
+test("meeting the goal on swapped days turns every unchecked day into a medal", () => {
+  const gateways = createTestGateways();
+  // Monday's and Thursday's sessions done on the weekend instead.
+  setCardioMinutes(gateways, { dayId: "saturday", minutes: "60" });
+  setCardioMinutes(gateways, { dayId: "sunday", minutes: "30" });
+  for (const dayId of ["tuesday", "wednesday", "saturday", "sunday"] as const)
+    completeCardio(gateways, { dayId, completed: true });
+
+  assert.equal(cardioStatusForDay("sunday").doneThrough, 150);
+  for (const dayId of ["monday", "thursday", "friday"] as const) {
+    assert.equal(cardioStatusForDay(dayId).goalMet, true, dayId);
+    assert.equal(cardioStatusForDay(dayId).completed, false, dayId);
+  }
+
+  completeCardio(gateways, { dayId: "sunday", completed: false });
+  assert.equal(cardioStatusForDay("monday").goalMet, false, "unchecking takes the medals back");
+});
+
 test("the last session is shortened to what is left of the goal", () => {
   const gateways = createTestGateways();
   setCardioSplit(gateways, { splitId: "custom", customMinutes: "40" });

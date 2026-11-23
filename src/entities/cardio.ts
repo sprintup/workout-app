@@ -96,6 +96,11 @@ export interface CardioDayStatus {
   missed: boolean;
   /** The goal was already met before this day, so it is a cardio day off. */
   goalMetBefore: boolean;
+  /**
+   * The week's goal is met, counting every checked-off day wherever it falls
+   * (days get swapped around). Any day not checked off is then a day off.
+   */
+  goalMet: boolean;
 }
 
 export interface CardioWeekDay {
@@ -156,6 +161,7 @@ export function cardioWeekStatus(
     longSession.makeUpMinutes = plannedMinutes - longSession.plannedMinutes;
     longSession.plannedMinutes = plannedMinutes;
   }
+  const goalMet = completedMinutes >= goal;
   let done = 0;
   return plans.map((plan) => {
     const doneBefore = done;
@@ -170,6 +176,7 @@ export function cardioWeekStatus(
       completed: plan.completed,
       missed: plan.missed,
       goalMetBefore: doneBefore >= goal,
+      goalMet,
     };
   });
 }

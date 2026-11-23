@@ -523,6 +523,7 @@
       longSession.makeUpMinutes = plannedMinutes - longSession.plannedMinutes;
       longSession.plannedMinutes = plannedMinutes;
     }
+    const goalMet = completedMinutes >= goal;
     let done = 0;
     return plans.map((plan) => {
       const doneBefore = done;
@@ -536,7 +537,8 @@
         customPlan: plan.customPlan,
         completed: plan.completed,
         missed: plan.missed,
-        goalMetBefore: doneBefore >= goal
+        goalMetBefore: doneBefore >= goal,
+        goalMet
       };
     });
   }
@@ -7087,7 +7089,7 @@
       const strengthLabel = dayData.rest && !day.rotationRest ? "Rest day" : day.cycleName;
       const strengthStatus = dayData.rest ? "Rest day" : `${completeCount} of 3 circuits complete`;
       const cardio = cardioStatusForDay(day.id);
-      const cardioOff = cardio.goalMetBefore && !cardio.completed;
+      const cardioOff = cardio.goalMet && !cardio.completed;
       const cardioRest = !cardioOff && !cardio.completed && cardio.plannedMinutes === 0;
       const cardioLabel = cardioOff ? "Cardio day off" : cardioRest ? "Cardio rest" : `${cardio.plannedMinutes} min cardio`;
       const cardioStatus = cardioOff ? "Weekly cardio goal reached" : cardioRest ? "Cardio rest day" : cardio.completed ? "Cardio done" : "Cardio not done";
@@ -7356,7 +7358,7 @@
   function renderCardioRow(dayId) {
     const status = cardioStatusForDay(dayId);
     const goal = gateways.cardio.settings().weeklyGoalMinutes;
-    const dayOff = status.goalMetBefore && !status.completed;
+    const dayOff = status.goalMet && !status.completed;
     const restDay = !dayOff && !status.completed && status.plannedMinutes === 0;
     const rowClass = [
       "routine-row cardio-routine",
