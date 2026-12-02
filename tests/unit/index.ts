@@ -8,3 +8,4 @@ import "./cardio.test";
 import "./ratings.test";
 import "./streak.test";
 import "./database.test";
+import "./favorites.test";

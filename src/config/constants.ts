@@ -22,6 +22,8 @@ export const TIMER_ADJUSTMENT_MS = 5 * 60 * 1000;
 
 
 export const COOLDOWN_INTERVAL_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 10, 14];
+// "7× a week" would be the same as every day, so the weekly targets stop at 6.
+export const MAX_COOLDOWN_TIMES_PER_WEEK = 6;
 
 export const MAX_COMPLETED_DATES = 60;
 

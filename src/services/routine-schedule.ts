@@ -1,7 +1,7 @@
 import { gateways } from "../gateways/registry";
 import { DAY_CONFIG } from "../data/training";
 import { addDaysToKey, localDateKey } from "../entities/dates";
-import { createDefaultCooldownExercises, createDefaultWarmupExercises, normalizeCompletedDates, normalizeCooldownInterval, warmupChecklist } from "../entities/routines";
+import { createDefaultCooldownExercises, createDefaultWarmupExercises, normalizeCompletedDates, normalizeCooldownInterval, normalizeCooldownTimesPerWeek, warmupChecklist } from "../entities/routines";
 
 
 // Calendar date of a weekday tab: the Monday on or before the week start, plus the day's offset.
@@ -39,7 +39,30 @@ function lastCooldownCompletionBefore(exercise, dateKey) {
 }
 
 
+// How many days of the current week the exercise has been checked off.
+export function cooldownCompletionsThisWeek(exercise) {
+  return DAY_CONFIG.filter(
+    (day) => gateways.week.current()?.days?.[day.id]?.cooldownChecklist?.[exercise.id],
+  ).length;
+}
+
+
+/**
+ * For an exercise scheduled a number of times a week, how many check-offs
+ * are still to do this week; null for one scheduled every N days.
+ */
+export function cooldownRemainingThisWeek(exercise) {
+  const timesPerWeek = normalizeCooldownTimesPerWeek(exercise.timesPerWeek);
+  if (!timesPerWeek) return null;
+  return Math.max(0, timesPerWeek - cooldownCompletionsThisWeek(exercise));
+}
+
+
 export function isCooldownDue(exercise, dayId) {
+  if (gateways.week.current()?.days?.[dayId]?.cooldownChecklist?.[exercise.id])
+    return true;
+  const remaining = cooldownRemainingThisWeek(exercise);
+  if (remaining !== null) return remaining > 0;
   const interval = normalizeCooldownInterval(exercise.intervalDays);
   if (interval <= 1) return true;
   if (gateways.week.current()?.days?.[dayId]?.cooldownChecklist?.[exercise.id])

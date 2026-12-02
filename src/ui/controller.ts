@@ -40,6 +40,7 @@ import { moveWarmupExercise } from "../interactors/routines/move-warmup-exercise
 import { renameCooldownExercise } from "../interactors/routines/rename-cooldown-exercise";
 import { renameWarmupExercise } from "../interactors/routines/rename-warmup-exercise";
 import { setCooldownInterval } from "../interactors/routines/set-cooldown-interval";
+import { setCooldownTimesPerWeek } from "../interactors/routines/set-cooldown-times-per-week";
 import { applySplit, applySplitConfirmation } from "../interactors/splits/apply-split";
 import { deleteCycleDefinition, deleteCycleDefinitionConfirmation } from "../interactors/splits/delete-cycle-definition";
 import { saveCustomSplit } from "../interactors/splits/save-custom-split";
@@ -518,11 +519,12 @@ export function handleChange(event) {
     target.dataset?.cooldownSetting === "intervalDays" &&
     target.dataset.cooldownId
   ) {
+    const cooldownId = target.dataset.cooldownId;
+    const weekly = /^week:(\d+)$/.exec(target.value);
     present(
-      setCooldownInterval(gateways, {
-        cooldownId: target.dataset.cooldownId,
-        intervalDays: target.value,
-      }),
+      weekly
+        ? setCooldownTimesPerWeek(gateways, { cooldownId, timesPerWeek: weekly[1] })
+        : setCooldownInterval(gateways, { cooldownId, intervalDays: target.value }),
     );
     return;
   }

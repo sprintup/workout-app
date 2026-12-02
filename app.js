@@ -133,6 +133,7 @@
   var MAX_WORKOUT_DURATION_MS = 120 * 60 * 1e3;
   var TIMER_ADJUSTMENT_MS = 5 * 60 * 1e3;
   var COOLDOWN_INTERVAL_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 10, 14];
+  var MAX_COOLDOWN_TIMES_PER_WEEK = 6;
   var MAX_COMPLETED_DATES = 60;
   var DATE_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -1327,6 +1328,7 @@
     return DEFAULT_COOLDOWN_EXERCISES.map((exercise) => ({
       ...exercise,
       intervalDays: 1,
+      timesPerWeek: null,
       completedDates: []
     }));
   }
@@ -1377,6 +1379,15 @@
   function cooldownIntervalLabel(intervalDays) {
     return intervalDays === 1 ? "Every day" : `Every ${intervalDays} days`;
   }
+  function normalizeCooldownTimesPerWeek(value) {
+    if (value === null || value === void 0 || value === "") return null;
+    const numeric = Math.round(Number(value));
+    if (!Number.isFinite(numeric) || numeric < 1) return null;
+    return Math.min(MAX_COOLDOWN_TIMES_PER_WEEK, numeric);
+  }
+  function cooldownTimesPerWeekLabel(timesPerWeek) {
+    return `${timesPerWeek}\xD7 a week`;
+  }
   function normalizeCooldownExercises(values) {
     const normalized = normalizeRoutineExercises(
       values,
@@ -1385,6 +1396,7 @@
       "Auxiliary exercise",
       (exercise) => ({
         intervalDays: normalizeCooldownInterval(exercise?.intervalDays),
+        timesPerWeek: normalizeCooldownTimesPerWeek(exercise?.timesPerWeek),
         completedDates: normalizeCompletedDates(exercise?.completedDates)
       })
     );
@@ -1596,7 +1608,21 @@
   function lastCooldownCompletionBefore(exercise, dateKey) {
     return cooldownCompletionDates(exercise).filter((date) => date < dateKey).pop() || null;
   }
+  function cooldownCompletionsThisWeek(exercise) {
+    return DAY_CONFIG.filter(
+      (day) => gateways.week.current()?.days?.[day.id]?.cooldownChecklist?.[exercise.id]
+    ).length;
+  }
+  function cooldownRemainingThisWeek(exercise) {
+    const timesPerWeek = normalizeCooldownTimesPerWeek(exercise.timesPerWeek);
+    if (!timesPerWeek) return null;
+    return Math.max(0, timesPerWeek - cooldownCompletionsThisWeek(exercise));
+  }
   function isCooldownDue(exercise, dayId) {
+    if (gateways.week.current()?.days?.[dayId]?.cooldownChecklist?.[exercise.id])
+      return true;
+    const remaining = cooldownRemainingThisWeek(exercise);
+    if (remaining !== null) return remaining > 0;
     const interval = normalizeCooldownInterval(exercise.intervalDays);
     if (interval <= 1) return true;
     if (gateways.week.current()?.days?.[dayId]?.cooldownChecklist?.[exercise.id])
@@ -5488,11 +5514,15 @@
       })
     );
   }
-  function isFavoriteCircuit(dayId, circuit) {
+  function appliedFavorite(dayId, circuit) {
+    if (!circuit) return null;
     const signature = favoriteSignature(circuit);
-    return favoritesForDay(dayId).some(
+    return favoritesForDay(dayId).find(
       (favorite) => favorite.signature === signature
-    );
+    ) || null;
+  }
+  function isFavoriteCircuit(dayId, circuit) {
+    return Boolean(appliedFavorite(dayId, circuit));
   }
   function favoriteUnavailableReason(favorite, target) {
     const assignments = favorite.assignments;
@@ -5672,6 +5702,7 @@
       id: nextRoutineId(cooldowns, "cooldown"),
       label: "New auxiliary exercise",
       intervalDays: 1,
+      timesPerWeek: null,
       completedDates: []
     };
     cooldowns.push(exercise);
@@ -5791,8 +5822,20 @@
     const exercise = gateways2.routines.cooldowns().find((item) => item.id === input.cooldownId);
     if (!exercise) return unchanged();
     exercise.intervalDays = normalizeCooldownInterval(input.intervalDays);
+    exercise.timesPerWeek = null;
     return changed({
       toast: `${exercise.label}: ${cooldownIntervalLabel(exercise.intervalDays).toLowerCase()}.`
+    });
+  }
+
+  // src/interactors/routines/set-cooldown-times-per-week.ts
+  function setCooldownTimesPerWeek(gateways2, input) {
+    const exercise = gateways2.routines.cooldowns().find((item) => item.id === input.cooldownId);
+    const timesPerWeek = normalizeCooldownTimesPerWeek(input.timesPerWeek);
+    if (!exercise || !timesPerWeek) return unchanged();
+    exercise.timesPerWeek = timesPerWeek;
+    return changed({
+      toast: `${exercise.label}: ${cooldownTimesPerWeekLabel(timesPerWeek).toLowerCase()}.`
     });
   }
 
@@ -6672,11 +6715,16 @@
     const target = ui.favoriteTarget;
     if (!target) return;
     const favorites = favoritesForDay(target.dayId);
+    const applied = appliedFavorite(
+      target.dayId,
+      gateways.week.current().days[target.dayId]?.circuits?.[target.circuitIndex]
+    );
     document.getElementById("favorite-results").innerHTML = favorites.length ? favorites.map((favorite) => {
       const reason = favoriteUnavailableReason(favorite, target);
-      return `<article class="favorite-option">
-            <div><strong>${escapeHtml(favorite.name)}</strong><small>${favorite.exerciseNames.map(escapeHtml).join(" \xB7 ")}</small><small class="favorite-last-done">${escapeHtml(lastCompletedLabel(favorite))}</small>${reason ? `<span class="favorite-warning">${escapeHtml(reason)}</span>` : ""}</div>
-            <button class="library-action" type="button" data-action="apply-favorite-circuit" data-favorite-id="${favorite.id}" ${reason ? "disabled" : ""}>Use circuit</button>
+      const isApplied = favorite.id === applied?.id;
+      return `<article class="favorite-option${isApplied ? " is-applied" : ""}">
+            <div><strong>${escapeHtml(favorite.name)}${isApplied ? ` <span class="favorite-applied-badge">Applied</span>` : ""}</strong><small>${favorite.exerciseNames.map(escapeHtml).join(" \xB7 ")}</small><small class="favorite-last-done">${escapeHtml(lastCompletedLabel(favorite))}</small>${reason ? `<span class="favorite-warning">${escapeHtml(reason)}</span>` : ""}</div>
+            <button class="library-action" type="button" data-action="apply-favorite-circuit" data-favorite-id="${favorite.id}" ${reason || isApplied ? "disabled" : ""}>${isApplied ? "In use" : "Use circuit"}</button>
             <button class="library-action delete" type="button" data-action="delete-favorite-circuit" data-favorite-id="${favorite.id}">Remove</button>
           </article>`;
     }).join("") : `<div class="empty-state">No favorites are saved for this day's cycle yet.</div>`;
@@ -7310,7 +7358,7 @@
         </div>
         <div class="circuit-scaling">
           <button class="favorite-button ${isFavoriteCircuit(dayId, circuit) ? "active" : ""}" type="button" data-action="toggle-favorite-circuit" data-day="${dayId}" data-circuit="${circuitIndex}" title="${isFavoriteCircuit(dayId, circuit) ? "Remove this circuit from favorites" : "Save this circuit as a favorite"}" aria-label="${isFavoriteCircuit(dayId, circuit) ? "Remove circuit from favorites" : "Favorite this circuit"}">${ICONS.star}</button>
-          <button class="favorite-button" type="button" data-action="open-favorite-circuits" data-day="${dayId}" data-circuit="${circuitIndex}" title="Substitute a saved favorite circuit" aria-label="Substitute a favorite circuit" ${favoritesForDay(dayId).length ? "" : "disabled"}>${ICONS.favorites}</button>
+          <button class="favorite-button" type="button" data-action="open-favorite-circuits" data-day="${dayId}" data-circuit="${circuitIndex}" title="${appliedFavorite(dayId, circuit) ? `Using favorite: ${escapeHtml(appliedFavorite(dayId, circuit).name)}. Substitute another saved favorite circuit` : "Substitute a saved favorite circuit"}" aria-label="Substitute a favorite circuit" ${favoritesForDay(dayId).length ? "" : "disabled"}>${ICONS.favorites}</button>
           <span class="circuit-rep-total${meetsRepGoal ? "" : " is-off-target"}" title="${meetsRepGoal ? "Circuit meets the 30-rep goal" : "Adjust this circuit to 30 reps per round"}">${totalReps} reps / round &middot; ${totalReps * 3} total</span>
           <span class="rounds-badge">${assignments.length} exercises</span>
           <span class="scale-buttons">
@@ -7338,6 +7386,11 @@
     ).join("")}
   </div>`;
   }
+  function weeklyRemainingMarkup(exercise) {
+    const remaining = cooldownRemainingThisWeek(exercise);
+    if (remaining === null) return "";
+    return ` <span class="cooldown-weekly-left">${remaining ? `${remaining} left this week` : "done this week"}</span>`;
+  }
   function renderAuxiliaryRow(dayId) {
     const exercises = gateways.routines.cooldowns();
     if (!exercises.length) return "";
@@ -7348,10 +7401,10 @@
     return `<div class="routine-row cooldown-routine ${complete ? "is-complete" : ""}" aria-label="Auxiliary set checklist">
     <strong>Auxiliary set</strong>
     ${due.map(
-      (exercise) => `<label><input type="checkbox" data-action="cooldown-check" data-day="${dayId}" data-item="${escapeHtml(exercise.id)}" ${day.cooldownChecklist[exercise.id] ? "checked" : ""} /> ${escapeHtml(exercise.label)}</label>`
+      (exercise) => `<label><input type="checkbox" data-action="cooldown-check" data-day="${dayId}" data-item="${escapeHtml(exercise.id)}" ${day.cooldownChecklist[exercise.id] ? "checked" : ""} /> ${escapeHtml(exercise.label)}${weeklyRemainingMarkup(exercise)}</label>`
     ).join("")}
     ${resting.length ? `<span class="cooldown-resting">Not due today: ${resting.map(
-      (exercise) => `${escapeHtml(exercise.label)} (next ${escapeHtml(formatDueDate(nextCooldownDueKey(exercise, dayId)))})`
+      (exercise) => cooldownRemainingThisWeek(exercise) === null ? `${escapeHtml(exercise.label)} (next ${escapeHtml(formatDueDate(nextCooldownDueKey(exercise, dayId)))})` : `${escapeHtml(exercise.label)} (done this week)`
     ).join(", ")}</span>` : ""}
   </div>`;
   }
@@ -7595,16 +7648,26 @@
   // src/ui/views/settings.ts
   function renderCooldownIntervalField(exercise) {
     const interval = normalizeCooldownInterval(exercise.intervalDays);
+    const timesPerWeek = normalizeCooldownTimesPerWeek(exercise.timesPerWeek);
     const options = COOLDOWN_INTERVAL_OPTIONS.includes(interval) ? COOLDOWN_INTERVAL_OPTIONS : [...COOLDOWN_INTERVAL_OPTIONS, interval].sort((a, b) => a - b);
+    const weeklyOptions = Array.from(
+      { length: MAX_COOLDOWN_TIMES_PER_WEEK },
+      (_, index) => index + 1
+    );
     return `<label class="form-field routine-interval-field"><span>Schedule</span><select data-cooldown-setting="intervalDays" data-cooldown-id="${escapeHtml(exercise.id)}" aria-label="How often to schedule ${escapeHtml(exercise.label)}">
-    ${options.map((value) => `<option value="${value}" ${value === interval ? "selected" : ""}>${cooldownIntervalLabel(value)}</option>`).join("")}
+    <optgroup label="Every few days">
+      ${options.map((value) => `<option value="${value}" ${!timesPerWeek && value === interval ? "selected" : ""}>${cooldownIntervalLabel(value)}</option>`).join("")}
+    </optgroup>
+    <optgroup label="Times a week">
+      ${weeklyOptions.map((value) => `<option value="week:${value}" ${timesPerWeek === value ? "selected" : ""}>${cooldownTimesPerWeekLabel(value)}</option>`).join("")}
+    </optgroup>
   </select></label>`;
   }
   function renderRoutineSettingsPanel(kind, exercises) {
     const warmup = kind === "warmup";
     const title = warmup ? "Warm-up exercises" : "Auxiliary set exercises";
     const adjective = warmup ? "Warm-up" : "Auxiliary";
-    const description = warmup ? "Shown every day, before the circuits on training days." : "Shown every day, after the circuits on training days, and excluded from workout time. Use Schedule to do an exercise every day or every few days; it stays hidden until it is due again.";
+    const description = warmup ? "Shown every day, before the circuits on training days." : "Shown every day, after the circuits on training days, and excluded from workout time. Use Schedule to do an exercise every day, every few days, or a number of times a week; it stays hidden until it is due again.";
     const emptyMessage = warmup ? "No warm-up exercises. Add one whenever you want a pre-circuit checklist." : "No auxiliary set exercises. Add one whenever you want a post-workout checklist.";
     return `<section class="routine-settings-panel ${kind}-settings-panel">
     <header>
@@ -8609,11 +8672,10 @@ Save anyway?`))
       return;
     }
     if (target.dataset?.cooldownSetting === "intervalDays" && target.dataset.cooldownId) {
+      const cooldownId = target.dataset.cooldownId;
+      const weekly = /^week:(\d+)$/.exec(target.value);
       present(
-        setCooldownInterval(gateways, {
-          cooldownId: target.dataset.cooldownId,
-          intervalDays: target.value
-        })
+        weekly ? setCooldownTimesPerWeek(gateways, { cooldownId, timesPerWeek: weekly[1] }) : setCooldownInterval(gateways, { cooldownId, intervalDays: target.value })
       );
       return;
     }

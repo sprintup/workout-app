@@ -1,4 +1,4 @@
-import { DATE_KEY_PATTERN, MAX_COMPLETED_DATES } from "../config/constants";
+import { DATE_KEY_PATTERN, MAX_COMPLETED_DATES, MAX_COOLDOWN_TIMES_PER_WEEK } from "../config/constants";
 import { DEFAULT_COOLDOWN_EXERCISES, DEFAULT_WARMUP_EXERCISES } from "../data/routines";
 import type { CooldownExercise } from "../types";
 
@@ -12,6 +12,7 @@ export function createDefaultCooldownExercises(): CooldownExercise[] {
   return DEFAULT_COOLDOWN_EXERCISES.map((exercise) => ({
     ...exercise,
     intervalDays: 1,
+    timesPerWeek: null,
     completedDates: [],
   }));
 }
@@ -92,6 +93,28 @@ export function cooldownIntervalLabel(intervalDays) {
 }
 
 
+/** A weekly target of 1-6 times, or null when the item follows intervalDays. */
+export function normalizeCooldownTimesPerWeek(value) {
+  if (value === null || value === undefined || value === "") return null;
+  const numeric = Math.round(Number(value));
+  if (!Number.isFinite(numeric) || numeric < 1) return null;
+  return Math.min(MAX_COOLDOWN_TIMES_PER_WEEK, numeric);
+}
+
+
+export function cooldownTimesPerWeekLabel(timesPerWeek) {
+  return `${timesPerWeek}× a week`;
+}
+
+
+export function cooldownScheduleLabel(exercise) {
+  const timesPerWeek = normalizeCooldownTimesPerWeek(exercise?.timesPerWeek);
+  return timesPerWeek
+    ? cooldownTimesPerWeekLabel(timesPerWeek)
+    : cooldownIntervalLabel(normalizeCooldownInterval(exercise?.intervalDays));
+}
+
+
 export function normalizeCooldownExercises(values) {
   const normalized = normalizeRoutineExercises(
     values,
@@ -100,6 +123,7 @@ export function normalizeCooldownExercises(values) {
     "Auxiliary exercise",
     (exercise) => ({
       intervalDays: normalizeCooldownInterval(exercise?.intervalDays),
+      timesPerWeek: normalizeCooldownTimesPerWeek(exercise?.timesPerWeek),
       completedDates: normalizeCompletedDates(exercise?.completedDates),
     }),
   );

@@ -4,10 +4,12 @@ import { addCooldownExercise } from "../../src/interactors/routines/add-cooldown
 import { deleteCooldownExercise } from "../../src/interactors/routines/delete-cooldown-exercise";
 import { renameCooldownExercise } from "../../src/interactors/routines/rename-cooldown-exercise";
 import { setCooldownInterval } from "../../src/interactors/routines/set-cooldown-interval";
+import { setCooldownTimesPerWeek } from "../../src/interactors/routines/set-cooldown-times-per-week";
+import { startNewWeek } from "../../src/interactors/week/start-new-week";
 import { toggleRestDay } from "../../src/interactors/week/toggle-rest-day";
 import { checkCooldownExercise } from "../../src/interactors/workout/check-cooldown-exercise";
 import { checkWarmupExercise } from "../../src/interactors/workout/check-warmup-exercise";
-import { isCooldownDue } from "../../src/services/routine-schedule";
+import { cooldownRemainingThisWeek, isCooldownDue } from "../../src/services/routine-schedule";
 import { createTestGateways } from "./fakes";
 
 test("an auxiliary exercise scheduled every 2 days skips the next day and returns the day after", () => {
@@ -112,4 +114,50 @@ test("rest days keep warm-up and auxiliary checks through a reload without start
   assert.equal(reloaded.rest, true);
   assert.ok(Object.values(reloaded.preChecklist).every(Boolean));
   assert.equal(reloaded.cooldownChecklist.core, true);
+});
+
+test("an auxiliary exercise scheduled 3 times a week counts down and rests once done", () => {
+  const gateways = createTestGateways();
+  const [core] = gateways.routines.cooldowns();
+  const result = setCooldownTimesPerWeek(gateways, { cooldownId: core.id, timesPerWeek: "3" });
+  assert.equal(result.toast?.message, "5 core: 3× a week.");
+  assert.equal(core.timesPerWeek, 3);
+  assert.equal(cooldownRemainingThisWeek(core), 3);
+
+  for (const dayId of ["monday", "tuesday"] as const)
+    checkCooldownExercise(gateways, { dayId, cooldownId: core.id, completed: true });
+  assert.equal(cooldownRemainingThisWeek(core), 1);
+  assert.equal(isCooldownDue(core, "wednesday"), true);
+
+  checkCooldownExercise(gateways, { dayId: "friday", cooldownId: core.id, completed: true });
+  assert.equal(cooldownRemainingThisWeek(core), 0);
+  assert.equal(isCooldownDue(core, "wednesday"), false);
+  assert.equal(isCooldownDue(core, "friday"), true, "a checked day keeps showing its check");
+
+  checkCooldownExercise(gateways, { dayId: "friday", cooldownId: core.id, completed: false });
+  assert.equal(isCooldownDue(core, "wednesday"), true);
+});
+
+test("choosing an every-N-days schedule replaces a times-a-week schedule", () => {
+  const gateways = createTestGateways();
+  const [core] = gateways.routines.cooldowns();
+  setCooldownTimesPerWeek(gateways, { cooldownId: core.id, timesPerWeek: 2 });
+  setCooldownInterval(gateways, { cooldownId: core.id, intervalDays: 2 });
+  assert.equal(core.timesPerWeek, null);
+  assert.equal(cooldownRemainingThisWeek(core), null);
+});
+
+test("a times-a-week schedule survives a reload and starts over each new week", () => {
+  const gateways = createTestGateways();
+  const [core] = gateways.routines.cooldowns();
+  setCooldownTimesPerWeek(gateways, { cooldownId: core.id, timesPerWeek: 2 });
+  checkCooldownExercise(gateways, { dayId: "monday", cooldownId: core.id, completed: true });
+
+  gateways.appState.restore(gateways.appState.snapshot());
+  const reloaded = gateways.routines.cooldowns()[0];
+  assert.equal(reloaded.timesPerWeek, 2);
+  assert.equal(cooldownRemainingThisWeek(reloaded), 1);
+
+  startNewWeek(gateways);
+  assert.equal(cooldownRemainingThisWeek(gateways.routines.cooldowns()[0]), 2);
 });

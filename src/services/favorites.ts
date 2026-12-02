@@ -62,11 +62,20 @@ export function recordFavoriteCompletion(dayId, circuit, completed: boolean) {
 }
 
 
-export function isFavoriteCircuit(dayId, circuit) {
+/** The day's favorite whose exercises and reps match this circuit, if any. */
+export function appliedFavorite(dayId, circuit) {
+  if (!circuit) return null;
   const signature = favoriteSignature(circuit);
-  return favoritesForDay(dayId).some(
-    (favorite) => favorite.signature === signature,
+  return (
+    favoritesForDay(dayId).find(
+      (favorite) => favorite.signature === signature,
+    ) || null
   );
+}
+
+
+export function isFavoriteCircuit(dayId, circuit) {
+  return Boolean(appliedFavorite(dayId, circuit));
 }
 
 

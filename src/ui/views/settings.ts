@@ -1,8 +1,8 @@
 import { gateways } from "../../gateways/registry";
-import { COOLDOWN_INTERVAL_OPTIONS, MAX_CIRCUIT_REP_BUDGET, MIN_CIRCUIT_REP_BUDGET } from "../../config/constants";
+import { COOLDOWN_INTERVAL_OPTIONS, MAX_CIRCUIT_REP_BUDGET, MAX_COOLDOWN_TIMES_PER_WEEK, MIN_CIRCUIT_REP_BUDGET } from "../../config/constants";
 import { CARDIO_SPLITS, MAX_CARDIO_GOAL_MINUTES, MAX_CARDIO_SESSION_MINUTES, MIN_CARDIO_MINUTES, cardioSplitLabel } from "../../entities/cardio";
 import { cycleDisplayName, cycleTargetLabel } from "../../entities/cycles";
-import { cooldownIntervalLabel, normalizeCooldownInterval } from "../../entities/routines";
+import { cooldownIntervalLabel, cooldownTimesPerWeekLabel, normalizeCooldownInterval, normalizeCooldownTimesPerWeek } from "../../entities/routines";
 import { splitForId } from "../../services/cycle-schedule";
 import { bodyPartCoverage } from "../../services/targeting";
 import { escapeHtml } from "../html";
@@ -11,11 +11,23 @@ import { ui } from "../ui-state";
 
 export function renderCooldownIntervalField(exercise) {
   const interval = normalizeCooldownInterval(exercise.intervalDays);
+  const timesPerWeek = normalizeCooldownTimesPerWeek(exercise.timesPerWeek);
   const options = COOLDOWN_INTERVAL_OPTIONS.includes(interval)
     ? COOLDOWN_INTERVAL_OPTIONS
     : [...COOLDOWN_INTERVAL_OPTIONS, interval].sort((a, b) => a - b);
+  const weeklyOptions = Array.from(
+    { length: MAX_COOLDOWN_TIMES_PER_WEEK },
+    (_, index) => index + 1,
+  );
+  // Interval options keep their plain number of days as the value; weekly
+  // targets are "week:N".
   return `<label class="form-field routine-interval-field"><span>Schedule</span><select data-cooldown-setting="intervalDays" data-cooldown-id="${escapeHtml(exercise.id)}" aria-label="How often to schedule ${escapeHtml(exercise.label)}">
-    ${options.map((value) => `<option value="${value}" ${value === interval ? "selected" : ""}>${cooldownIntervalLabel(value)}</option>`).join("")}
+    <optgroup label="Every few days">
+      ${options.map((value) => `<option value="${value}" ${!timesPerWeek && value === interval ? "selected" : ""}>${cooldownIntervalLabel(value)}</option>`).join("")}
+    </optgroup>
+    <optgroup label="Times a week">
+      ${weeklyOptions.map((value) => `<option value="week:${value}" ${timesPerWeek === value ? "selected" : ""}>${cooldownTimesPerWeekLabel(value)}</option>`).join("")}
+    </optgroup>
   </select></label>`;
 }
 
@@ -26,7 +38,7 @@ export function renderRoutineSettingsPanel(kind, exercises) {
   const adjective = warmup ? "Warm-up" : "Auxiliary";
   const description = warmup
     ? "Shown every day, before the circuits on training days."
-    : "Shown every day, after the circuits on training days, and excluded from workout time. Use Schedule to do an exercise every day or every few days; it stays hidden until it is due again.";
+    : "Shown every day, after the circuits on training days, and excluded from workout time. Use Schedule to do an exercise every day, every few days, or a number of times a week; it stays hidden until it is due again.";
   const emptyMessage = warmup
     ? "No warm-up exercises. Add one whenever you want a pre-circuit checklist."
     : "No auxiliary set exercises. Add one whenever you want a post-workout checklist.";

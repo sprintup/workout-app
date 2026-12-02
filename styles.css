@@ -1658,6 +1658,12 @@ svg {
   flex-wrap: wrap;
 }
 
+.cooldown-weekly-left {
+  color: var(--ink-soft);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
 .cooldown-resting {
   color: var(--ink-soft);
   font-size: 0.78rem;
@@ -3509,6 +3515,27 @@ svg {
   border: 1px solid var(--line);
   border-radius: 11px;
   background: #fffefb;
+}
+
+.favorite-option.is-applied {
+  border-color: var(--forest-2);
+  background: var(--mint-light);
+  box-shadow: inset 4px 0 0 var(--forest-2);
+}
+
+.favorite-applied-badge {
+  display: inline-block;
+  margin-left: 0.35rem;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  background: var(--forest-2);
+  color: var(--white);
+  font-family: inherit;
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  vertical-align: middle;
 }
 
 .favorite-option strong,

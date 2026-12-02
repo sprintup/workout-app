@@ -260,6 +260,12 @@ export interface RoutineExercise {
 export interface CooldownExercise extends RoutineExercise {
   /** Show the exercise only when it has not been done in the previous intervalDays - 1 days. */
   intervalDays: number;
+  /**
+   * When set (1-6), the exercise is scheduled this many times a week instead
+   * of every intervalDays: it shows each day until it has been checked off
+   * that many times in the current week. Null follows intervalDays.
+   */
+  timesPerWeek?: number | null;
   completedDates: DateKey[];
 }
 

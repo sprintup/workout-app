@@ -7,9 +7,9 @@ import { exerciseEffectivenessScore } from "../../entities/exercise";
 import { roundDeadlineMs, timerDuration, timerElapsed } from "../../entities/timer";
 import { cardioStatusForDay } from "../../services/cardio";
 import { libraryTotalCount, ratingKey } from "../../services/exercise-catalog";
-import { favoritesForDay, isFavoriteCircuit } from "../../services/favorites";
+import { appliedFavorite, favoritesForDay, isFavoriteCircuit } from "../../services/favorites";
 import { assignmentRepBasis, assignmentReps, circuitTotalReps } from "../../services/reps";
-import { isCooldownDue, nextCooldownDueKey } from "../../services/routine-schedule";
+import { cooldownRemainingThisWeek, isCooldownDue, nextCooldownDueKey } from "../../services/routine-schedule";
 import { circuitTargetMuscles, targetBodyPartsForDay } from "../../services/targeting";
 import { displayDay } from "../../services/week";
 import { formatDueDate } from "../format";
@@ -305,7 +305,7 @@ export function renderCircuit(dayId, circuit, circuitIndex) {
         </div>
         <div class="circuit-scaling">
           <button class="favorite-button ${isFavoriteCircuit(dayId, circuit) ? "active" : ""}" type="button" data-action="toggle-favorite-circuit" data-day="${dayId}" data-circuit="${circuitIndex}" title="${isFavoriteCircuit(dayId, circuit) ? "Remove this circuit from favorites" : "Save this circuit as a favorite"}" aria-label="${isFavoriteCircuit(dayId, circuit) ? "Remove circuit from favorites" : "Favorite this circuit"}">${ICONS.star}</button>
-          <button class="favorite-button" type="button" data-action="open-favorite-circuits" data-day="${dayId}" data-circuit="${circuitIndex}" title="Substitute a saved favorite circuit" aria-label="Substitute a favorite circuit" ${favoritesForDay(dayId).length ? "" : "disabled"}>${ICONS.favorites}</button>
+          <button class="favorite-button" type="button" data-action="open-favorite-circuits" data-day="${dayId}" data-circuit="${circuitIndex}" title="${appliedFavorite(dayId, circuit) ? `Using favorite: ${escapeHtml(appliedFavorite(dayId, circuit).name)}. Substitute another saved favorite circuit` : "Substitute a saved favorite circuit"}" aria-label="Substitute a favorite circuit" ${favoritesForDay(dayId).length ? "" : "disabled"}>${ICONS.favorites}</button>
           <span class="circuit-rep-total${meetsRepGoal ? "" : " is-off-target"}" title="${meetsRepGoal ? "Circuit meets the 30-rep goal" : "Adjust this circuit to 30 reps per round"}">${totalReps} reps / round &middot; ${totalReps * 3} total</span>
           <span class="rounds-badge">${assignments.length} exercises</span>
           <span class="scale-buttons">
@@ -340,6 +340,14 @@ export function renderWarmupRow(dayId) {
 }
 
 
+// "2 left this week" beside an exercise scheduled a number of times a week.
+function weeklyRemainingMarkup(exercise) {
+  const remaining = cooldownRemainingThisWeek(exercise);
+  if (remaining === null) return "";
+  return ` <span class="cooldown-weekly-left">${remaining ? `${remaining} left this week` : "done this week"}</span>`;
+}
+
+
 export function renderAuxiliaryRow(dayId) {
   const exercises = gateways.routines.cooldowns();
   if (!exercises.length) return "";
@@ -352,7 +360,7 @@ export function renderAuxiliaryRow(dayId) {
     ${due
       .map(
         (exercise) =>
-          `<label><input type="checkbox" data-action="cooldown-check" data-day="${dayId}" data-item="${escapeHtml(exercise.id)}" ${day.cooldownChecklist[exercise.id] ? "checked" : ""} /> ${escapeHtml(exercise.label)}</label>`,
+          `<label><input type="checkbox" data-action="cooldown-check" data-day="${dayId}" data-item="${escapeHtml(exercise.id)}" ${day.cooldownChecklist[exercise.id] ? "checked" : ""} /> ${escapeHtml(exercise.label)}${weeklyRemainingMarkup(exercise)}</label>`,
       )
       .join("")}
     ${
@@ -360,7 +368,9 @@ export function renderAuxiliaryRow(dayId) {
         ? `<span class="cooldown-resting">Not due today: ${resting
             .map(
               (exercise) =>
-                `${escapeHtml(exercise.label)} (next ${escapeHtml(formatDueDate(nextCooldownDueKey(exercise, dayId)))})`,
+                cooldownRemainingThisWeek(exercise) === null
+                  ? `${escapeHtml(exercise.label)} (next ${escapeHtml(formatDueDate(nextCooldownDueKey(exercise, dayId)))})`
+                  : `${escapeHtml(exercise.label)} (done this week)`,
             )
             .join(", ")}</span>`
         : ""

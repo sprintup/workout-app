@@ -14,6 +14,7 @@ export function addCooldownExercise(gateways: Gateways): InteractorResult {
     id: nextRoutineId(cooldowns, "cooldown"),
     label: "New auxiliary exercise",
     intervalDays: 1,
+    timesPerWeek: null,
     completedDates: [],
   };
   cooldowns.push(exercise);
