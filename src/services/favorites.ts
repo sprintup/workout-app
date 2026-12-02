@@ -1,3 +1,4 @@
+import { normalizeSetType } from "../entities/set-types";
 import { gateways } from "../gateways/registry";
 import { mainAssignments } from "../entities/circuits";
 import { assignmentRepBasis, assignmentReps } from "./reps";
@@ -70,6 +71,26 @@ export function appliedFavorite(dayId, circuit) {
     favoritesForDay(dayId).find(
       (favorite) => favorite.signature === signature,
     ) || null
+  );
+}
+
+
+/**
+ * True when the circuit matches the favorite's exercises and reps but has a
+ * different warm-up set or exercise set types, so starring it again resaves
+ * them.
+ */
+export function favoriteNeedsUpdate(favorite, circuit) {
+  if (!favorite || !circuit) return false;
+  const circuitAssignments = mainAssignments(circuit);
+  return (
+    (favorite.warmup?.exerciseId ?? null) !==
+      (circuit.optionalActivator?.exerciseId ?? null) ||
+    favorite.assignments.some(
+      (assignment, index) =>
+        normalizeSetType(assignment.setType) !==
+        normalizeSetType(circuitAssignments[index]?.setType),
+    )
   );
 }
 

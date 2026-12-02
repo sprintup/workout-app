@@ -1,8 +1,8 @@
 import { circuitExerciseIds, mainAssignments } from "../../entities/circuits";
-import { cycleDisplayName } from "../../entities/cycles";
+import { favoriteNameFromExercises } from "../../entities/favorites";
 import type { Gateways } from "../../gateways/gateways";
 import { cycleForDay } from "../../services/cycle-schedule";
-import { favoriteSignature, favoritesForDay } from "../../services/favorites";
+import { favoriteNeedsUpdate, favoriteSignature, favoritesForDay } from "../../services/favorites";
 import type { DayId } from "../../types";
 import { changed, unchanged, type InteractorResult } from "../interactor";
 
@@ -23,10 +23,17 @@ function existingFavorite(gateways: Gateways, input: FavoriteSlot) {
 
 function suggestedFavoriteName(gateways: Gateways, input: FavoriteSlot): string {
   const circuit = gateways.week.day(input.dayId).circuits[input.circuitIndex];
-  const exerciseNames = circuitExerciseIds(circuit)
-    .map((exerciseId) => gateways.exercises.find(exerciseId)?.name)
-    .filter(Boolean);
-  return `${cycleDisplayName(cycleForDay(input.dayId))} Circuit ${circuit.number} — ${exerciseNames.slice(0, 2).join(" + ")}`;
+  return favoriteNameFromExercises(
+    circuitExerciseIds(circuit)
+      .map((exerciseId) => gateways.exercises.find(exerciseId)?.name)
+      .filter(Boolean),
+  );
+}
+
+function warmupCopy(circuit) {
+  return circuit.optionalActivator
+    ? JSON.parse(JSON.stringify(circuit.optionalActivator))
+    : null;
 }
 
 /**
@@ -44,14 +51,34 @@ export function favoriteNameSuggestion(
 
 // As a user
 // When I star a circuit (or un-star a favorite)
-// Then the circuit is saved under the name I give it, so I can reuse it in
-//   any circuit of that cycle's day later (or it is removed from favorites)
+// Then the circuit's exercises with their reps and set types, and its
+//   warm-up set, are saved under the name I give it, so I can reuse them in
+//   any circuit of that cycle's day later (or it is removed from favorites).
+//   Starring a favorite whose warm-up set or set types I have changed
+//   resaves it with them instead.
 export function toggleFavoriteCircuit(
   gateways: Gateways,
   input: FavoriteSlot & { name?: string },
 ): InteractorResult {
   const { circuit, existing } = existingFavorite(gateways, input);
   if (!circuit) return unchanged();
+  if (existing && favoriteNeedsUpdate(existing, circuit)) {
+    gateways.favorites.replaceAll(
+      gateways.favorites.all().map((favorite) =>
+        favorite.id === existing.id
+          ? {
+              ...favorite,
+              assignments: JSON.parse(JSON.stringify(mainAssignments(circuit))),
+              warmup: warmupCopy(circuit),
+            }
+          : favorite,
+      ),
+    );
+    return changed({
+      refresh: ["all", "favorite-results"],
+      toast: `Favorite "${existing.name}" updated with this warm-up set and set types.`,
+    });
+  }
   if (existing) {
     gateways.favorites.replaceAll(
       gateways.favorites.all().filter((favorite) => favorite.id !== existing.id),
@@ -74,6 +101,7 @@ export function toggleFavoriteCircuit(
     exerciseNames,
     signature: favoriteSignature(circuit),
     assignments: JSON.parse(JSON.stringify(mainAssignments(circuit))),
+    warmup: warmupCopy(circuit),
     savedAt: gateways.clock.nowIso(),
   });
   gateways.favorites.replaceAll(gateways.favorites.all().slice(-30));

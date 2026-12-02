@@ -1835,6 +1835,56 @@ async function main() {
       .get("workout-view")
       .innerHTML.includes("optional-activator-panel is-complete is-expanded"),
   );
+  assert.ok(expandedActivatorHtml.includes("<strong>Warm-up set</strong>"));
+  assert.ok(!expandedActivatorHtml.includes("Optional total-body activator"));
+
+  // Drop sets: the entered load is set 1 and each later set backs off by the step.
+  const setTypeCircuits =
+    interactionApp.Basement45.getState().week.days.monday.circuits;
+  const circuitZeroIds = new Set(
+    [setTypeCircuits[0].first, setTypeCircuits[0].second, ...setTypeCircuits[0].extras]
+      .map((assignment) => assignment.exerciseId),
+  );
+  const setTypePosition = ["first", "second"].find(
+    (position) => !circuitZeroIds.has(setTypeCircuits[2][position].exerciseId),
+  );
+  assert.ok(setTypePosition);
+  const setTypeExerciseId = setTypeCircuits[2][setTypePosition].exerciseId;
+  const priorSetTypeWeight =
+    interactionApp.Basement45.getState().exerciseState[setTypeExerciseId]?.weight ?? "";
+  assert.ok(
+    !interactionApp.__elements.get("workout-view").innerHTML.includes("set-load-summary"),
+    "straight sets should not show a per-set load",
+  );
+  const changeSetType = (value) =>
+    interactionApp.document._listeners.change[0]({
+      target: {
+        dataset: {
+          assignmentSetting: "setType",
+          day: "monday",
+          circuit: "2",
+          position: setTypePosition,
+        },
+        value,
+        closest: () => null,
+      },
+    });
+  assert.ok(
+    interactionApp.__elements.get("workout-view").innerHTML.includes('data-assignment-setting="setType"'),
+    "every exercise card should offer a set type",
+  );
+  changeSetType("drop");
+  inputSetting(interactionApp, { setting: "weight", exerciseId: setTypeExerciseId }, "50");
+  inputSetting(interactionApp, { setting: "setStep", exerciseId: setTypeExerciseId }, "10");
+  clickAction(interactionApp, "toggle-optional-activator-pane", { day: "monday", circuit: "0" });
+  clickAction(interactionApp, "toggle-optional-activator-pane", { day: "monday", circuit: "0" });
+  const dropSetHtml = interactionApp.__elements.get("workout-view").innerHTML;
+  assert.equal((dropSetHtml.match(/class="exercise-item set-type-drop/g) || []).length, 1);
+  assert.ok(dropSetHtml.includes('<span class="set-type-badge">↓ Drop sets</span>'));
+  assert.ok(dropSetHtml.includes("<strong>50 lb</strong><em>set 1 of 3</em>"));
+  assert.ok(dropSetHtml.includes("<b>50</b> → <span>40</span> → <span>30</span>"));
+  changeSetType("straight");
+  inputSetting(interactionApp, { setting: "weight", exerciseId: setTypeExerciseId }, priorSetTypeWeight);
 
   const scoredCircuit =
     interactionApp.Basement45.getState().week.days.monday.circuits[0];

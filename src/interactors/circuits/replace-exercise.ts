@@ -77,7 +77,7 @@ export function replaceExercise(
     circuit.optionalActivatorCompleted = false;
     return changed({
       refresh: ["all"],
-      toast: `${next.name} selected as the optional activator.`,
+      toast: `${next.name} selected as the warm-up set.`,
     });
   }
   const manualOverride =

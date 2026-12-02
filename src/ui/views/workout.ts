@@ -7,7 +7,9 @@ import { exerciseEffectivenessScore } from "../../entities/exercise";
 import { roundDeadlineMs, timerDuration, timerElapsed } from "../../entities/timer";
 import { cardioStatusForDay } from "../../services/cardio";
 import { libraryTotalCount, ratingKey } from "../../services/exercise-catalog";
-import { appliedFavorite, favoritesForDay, isFavoriteCircuit } from "../../services/favorites";
+import { appliedFavorite, favoriteNeedsUpdate, favoritesForDay } from "../../services/favorites";
+import { SET_TYPES, currentRoundIndex, formatLoad, normalizeSetType, roundLoads, setTypeLabel } from "../../entities/set-types";
+import { assignmentFor } from "../../services/circuit-editing";
 import { assignmentRepBasis, assignmentReps, circuitTotalReps } from "../../services/reps";
 import { cooldownRemainingThisWeek, isCooldownDue, nextCooldownDueKey } from "../../services/routine-schedule";
 import { circuitTargetMuscles, targetBodyPartsForDay } from "../../services/targeting";
@@ -82,13 +84,64 @@ export function cautionText(exercise) {
 }
 
 
+/**
+ * The load for the set being worked on, and the whole sequence, for a
+ * circuit using drop or pyramid sets. The controller redraws it in place
+ * while the load or step is typed.
+ */
+export function renderSetLoadSummary(dayId, circuitIndex, position) {
+  const circuit = gateways.week.current().days[dayId]?.circuits?.[circuitIndex];
+  const assignment = assignmentFor({ dayId, circuitIndex, position });
+  if (!circuit || !assignment) return "";
+  const settings = gateways.exercises.stats(assignment.exerciseId);
+  const loads = roundLoads(settings.weight, settings.setStep, assignment.setType, 3);
+  if (!loads) return `<span class="set-load-empty">Enter a load to see each set's weight.</span>`;
+  const unit = settings.loadBasis === "each" ? "lb each" : "lb";
+  const current = currentRoundIndex(circuit.roundsCompleted);
+  const sequence = loads
+    .map((load, index) =>
+      index === current
+        ? `<b>${formatLoad(load)}</b>`
+        : `<span>${formatLoad(load)}</span>`,
+    )
+    .join(" → ");
+  return `<span class="set-load-current"><small>This set</small><strong>${current === null ? "All sets done" : `${formatLoad(loads[current])} ${unit}`}</strong>${current === null ? "" : `<em>set ${current + 1} of 3</em>`}</span>
+    <span class="set-load-sequence" aria-label="Load for each set">${sequence}</span>`;
+}
+
+
+function setTypeSelectMarkup(exercise, setType, context) {
+  return `<label class="compact-field set-type-field">
+    <span>Sets</span>
+    <select class="set-type-select" data-assignment-setting="setType" data-day="${context.dayId}" data-circuit="${context.circuitIndex}" data-position="${context.position}" aria-label="Set type for ${escapeHtml(exercise.name)}">
+      ${SET_TYPES.map((type) => `<option value="${type.id}" ${type.id === setType ? "selected" : ""}>${type.short}</option>`).join("")}
+    </select>
+  </label>`;
+}
+
+
+function setTypeFieldsMarkup(exercise, settings, setType, context) {
+  if (setType === "straight") return "";
+  return `
+    <label class="compact-field set-step-field">
+      <span>${setType === "drop" ? "Drop by" : "Add"}</span>
+      <input type="number" min="0.5" max="500" step="0.5" inputmode="decimal" data-setting="setStep" data-exercise-id="${exercise.id}" value="${formatLoad(settings.setStep)}" aria-label="How much the load ${setType === "drop" ? "drops" : "rises"} each set for ${escapeHtml(exercise.name)}" />
+      <small>lb / set</small>
+    </label>
+    <div class="set-load-summary" data-set-load data-exercise-id="${exercise.id}" data-day="${context.dayId}" data-circuit="${context.circuitIndex}" data-position="${context.position}">
+      ${renderSetLoadSummary(context.dayId, context.circuitIndex, context.position)}
+    </div>`;
+}
+
+
 export function renderExerciseItem(assignment, context) {
   const exercise = gateways.exercises.find(assignment.exerciseId);
   const settings = gateways.exercises.stats(exercise.id);
   const rating = gateways.exercises.ratings()[ratingKey(context, exercise.id)]?.direction || 0;
   const fixed = assignment.fixed || exercise.always_locked;
   const isOptionalActivator = context.position === "optionalActivator";
-  const itemClass = `${isOptionalActivator ? "exercise-item activator-item" : "exercise-item"}${gateways.exercises.isHidden(exercise.id) ? " is-hidden" : ""}`;
+  const setType = isOptionalActivator ? "straight" : normalizeSetType(assignment.setType);
+  const itemClass = `${isOptionalActivator ? "exercise-item activator-item" : "exercise-item"}${setType === "straight" ? "" : ` set-type-${setType}`}${gateways.exercises.isHidden(exercise.id) ? " is-hidden" : ""}`;
   const loadProgressMarkup = `<div class="load-progression" aria-label="${settings.loadProgressCount} of 4 workouts completed at this load">
     <span class="load-progress-marks" aria-hidden="true">
       ${[0, 1, 2, 3]
@@ -133,7 +186,7 @@ export function renderExerciseItem(assignment, context) {
           ${effectivenessFieldMarkup}
           ${
             isOptionalActivator
-              ? `<label class="bridge-check" title="Mark the optional total-body activator complete">
+              ? `<label class="bridge-check" title="Mark the warm-up set complete">
                   <input type="checkbox" data-action="complete-optional-activator" data-day="${context.dayId}" data-circuit="${context.circuitIndex}" ${context.activatorCompleted ? "checked" : ""} />
                   <span>Done</span>
                 </label>`
@@ -208,7 +261,7 @@ export function renderExerciseItem(assignment, context) {
               : ""
           }
         </span>
-        <h3 class="exercise-name">${exerciseTitleMarkup}</h3>
+        <h3 class="exercise-name">${exerciseTitleMarkup}${setType === "straight" ? "" : `<span class="set-type-badge">${setType === "drop" ? "↓" : "↑"} ${escapeHtml(setTypeLabel(setType))}</span>`}</h3>
       </div>
       <div class="exercise-fields">
         ${repFieldMarkup}
@@ -224,6 +277,7 @@ export function renderExerciseItem(assignment, context) {
           </label>
           ${loadProgressMarkup}
         </div>
+        ${isOptionalActivator ? "" : `<div class="set-type-row">${setTypeSelectMarkup(exercise, setType, context)}${setTypeFieldsMarkup(exercise, settings, setType, context)}</div>`}
       </div>
       <label class="exercise-note${String(settings.notes || "").trim() ? " has-note" : ""}"><span>Notes</span><input data-setting="notes" data-exercise-id="${exercise.id}" value="${escapeHtml(settings.notes)}" maxlength="1000" placeholder="Add a cue or note" aria-label="Notes for ${escapeHtml(exercise.name)}" /></label>
     </div>`;
@@ -252,6 +306,8 @@ export function renderCircuit(dayId, circuit, circuitIndex) {
   const lastExtra = circuit.extras[circuit.extras.length - 1];
   const canRemove = circuit.extras.length > 0 && !lastExtra?.locked;
   const complete = isCircuitComplete(circuit);
+  const favorite = appliedFavorite(dayId, circuit);
+  const favoriteStale = favoriteNeedsUpdate(favorite, circuit);
   const activatorKey = `${dayId}-${circuitIndex}`;
   const activatorExpanded = ui.expandedActivators.has(activatorKey);
   const optionalActivatorClass = [
@@ -268,7 +324,7 @@ export function renderCircuit(dayId, circuit, circuitIndex) {
   const optionalActivatorMarkup = `<section class="${optionalActivatorClass}">
     <button class="optional-activator-toggle" type="button" data-action="toggle-optional-activator-pane" data-day="${dayId}" data-circuit="${circuitIndex}" aria-expanded="${activatorExpanded}" aria-controls="optional-activator-${dayId}-${circuitIndex}">
       <span class="optional-activator-status" aria-hidden="true">${circuit.optionalActivatorCompleted ? "✓" : ""}</span>
-      <span class="optional-activator-copy"><strong>Optional total-body activator</strong><small>${escapeHtml(activatorExercise.name)}</small></span>
+      <span class="optional-activator-copy"><strong>Warm-up set</strong><small>${escapeHtml(activatorExercise.name)}</small></span>
       <span class="optional-activator-chevron">${ICONS.arrow}</span>
     </button>
     ${
@@ -304,8 +360,8 @@ export function renderCircuit(dayId, circuit, circuitIndex) {
           <span class="circuit-title"><span>Circuit ${circuit.number}</span><strong>${escapeHtml(circuit.category)}</strong><span class="circuit-muscle-list" aria-label="Muscles targeted in circuit ${circuit.number}">${circuitMuscles.map((part) => `<i data-circuit-muscle="${circuitIndex}:${escapeHtml(part)}">${escapeHtml(part)}</i>`).join("")}</span></span>
         </div>
         <div class="circuit-scaling">
-          <button class="favorite-button ${isFavoriteCircuit(dayId, circuit) ? "active" : ""}" type="button" data-action="toggle-favorite-circuit" data-day="${dayId}" data-circuit="${circuitIndex}" title="${isFavoriteCircuit(dayId, circuit) ? "Remove this circuit from favorites" : "Save this circuit as a favorite"}" aria-label="${isFavoriteCircuit(dayId, circuit) ? "Remove circuit from favorites" : "Favorite this circuit"}">${ICONS.star}</button>
-          <button class="favorite-button" type="button" data-action="open-favorite-circuits" data-day="${dayId}" data-circuit="${circuitIndex}" title="${appliedFavorite(dayId, circuit) ? `Using favorite: ${escapeHtml(appliedFavorite(dayId, circuit).name)}. Substitute another saved favorite circuit` : "Substitute a saved favorite circuit"}" aria-label="Substitute a favorite circuit" ${favoritesForDay(dayId).length ? "" : "disabled"}>${ICONS.favorites}</button>
+          <button class="favorite-button ${favorite ? "active" : ""}${favoriteStale ? " needs-update" : ""}" type="button" data-action="toggle-favorite-circuit" data-day="${dayId}" data-circuit="${circuitIndex}" title="${favoriteStale ? `Resave favorite "${escapeHtml(favorite.name)}" with this warm-up set and set types` : favorite ? "Remove this circuit from favorites" : "Save this circuit as a favorite"}" aria-label="${favoriteStale ? "Update favorite circuit" : favorite ? "Remove circuit from favorites" : "Favorite this circuit"}">${ICONS.star}</button>
+          <button class="favorite-button" type="button" data-action="open-favorite-circuits" data-day="${dayId}" data-circuit="${circuitIndex}" title="${favorite ? `Using favorite: ${escapeHtml(favorite.name)}. Substitute another saved favorite circuit` : "Substitute a saved favorite circuit"}" aria-label="Substitute a favorite circuit" ${favoritesForDay(dayId).length ? "" : "disabled"}>${ICONS.favorites}</button>
           <span class="circuit-rep-total${meetsRepGoal ? "" : " is-off-target"}" title="${meetsRepGoal ? "Circuit meets the 30-rep goal" : "Adjust this circuit to 30 reps per round"}">${totalReps} reps / round &middot; ${totalReps * 3} total</span>
           <span class="rounds-badge">${assignments.length} exercises</span>
           <span class="scale-buttons">

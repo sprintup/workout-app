@@ -1,3 +1,5 @@
+import type { SetType } from "./entities/set-types";
+
 // Domain types shared by entities, gateways, services, interactors and views.
 // They describe the saved JSON document (AppState) and the exercise catalog.
 
@@ -120,6 +122,8 @@ export interface ExerciseStats {
   measureType: "reps" | "seconds";
   weight: string;
   loadBasis: "total" | "each";
+  /** How much drop and pyramid sets change the load each round. */
+  setStep: number;
   notes: string;
 }
 
@@ -143,6 +147,8 @@ export interface Assignment {
   slotKey?: string | null;
   reps?: string;
   repBasis?: "per_side" | "total";
+  /** Drop or pyramid sets across the rounds; missing means straight sets. */
+  setType?: SetType;
   setupScore?: number;
 }
 
@@ -152,6 +158,7 @@ export interface Circuit {
   first: Assignment;
   second: Assignment;
   extras: Assignment[];
+  /** The optional warm-up set (stored under its older activator name). */
   optionalActivator?: Assignment | null;
   rounds: number;
   preferredExerciseCount: number;
@@ -305,6 +312,8 @@ export interface FavoriteCircuit {
   exerciseNames: string[];
   signature: string;
   assignments: Assignment[];
+  /** The circuit's warm-up set; favorites saved before this have none. */
+  warmup?: Assignment | null;
   savedAt: string;
   /**
    * When a circuit matching this favorite last had all its rounds done;

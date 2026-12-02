@@ -1,3 +1,4 @@
+import { DEFAULT_SET_STEP } from "../entities/set-types";
 import { BASE_EXERCISES } from "../data/exercise-library";
 import { applyExerciseEdit, enrichExercise } from "../entities/exercise";
 import { cleanRepValue, defaultMeasureType } from "../entities/exercise-state";
@@ -78,6 +79,7 @@ export class DocumentExerciseGateway implements ExerciseGateway {
         measureType: defaultMeasureType(exercise),
         weight: "",
         loadBasis: "total",
+        setStep: DEFAULT_SET_STEP,
         notes: "",
       };
     }

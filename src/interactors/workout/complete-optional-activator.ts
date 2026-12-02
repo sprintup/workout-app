@@ -9,8 +9,8 @@ export interface CompleteOptionalActivatorInput {
 }
 
 // As a user
-// When I check off a circuit's optional total-body activator
-// Then the activator is marked complete for that circuit
+// When I check off a circuit's warm-up set
+// Then the warm-up set is marked complete for that circuit
 export function completeOptionalActivator(
   gateways: Gateways,
   input: CompleteOptionalActivatorInput,

@@ -1,3 +1,5 @@
+import { setAssignmentSetType } from "../interactors/workout/set-assignment-set-type";
+import { setExerciseSetStep } from "../interactors/workout/set-exercise-set-step";
 // Turns DOM events into interactor calls. Each user action reads its input
 // from the element, asks for confirmation when the story needs it, calls the
 // interactor, and hands the result to the presenter. Actions that only change
@@ -95,7 +97,7 @@ import { timerDayId } from "./timer-view";
 import { ui } from "./ui-state";
 import { renderLibrary } from "./views/library";
 import { renderSettings } from "./views/settings";
-import { renderWorkout } from "./views/workout";
+import { renderSetLoadSummary, renderWorkout } from "./views/workout";
 import { dialogById, formById, inputById } from "./dom";
 
 /** Where the clicked or edited exercise sits in the week. */
@@ -596,6 +598,17 @@ export function handleChange(event) {
     );
     return;
   }
+  if (target.dataset?.assignmentSetting === "setType") {
+    present(
+      setAssignmentSetType(gateways, {
+        dayId: target.dataset.day,
+        circuitIndex: Number(target.dataset.circuit),
+        position: target.dataset.position,
+        setType: target.value,
+      }),
+    );
+    return;
+  }
   if (
     ["measureType", "loadBasis"].includes(target.dataset?.setting) &&
     target.dataset.exerciseId
@@ -709,6 +722,21 @@ function showNoteState(input) {
 }
 
 /** Clears the load progression marks after the load is typed over. */
+// Redraws an exercise's drop/pyramid set loads without redrawing the
+// workout, so the load or step field being typed in keeps its focus.
+function refreshSetLoadSummaries(exerciseId) {
+  document
+    .querySelectorAll?.<HTMLElement>(`[data-set-load][data-exercise-id="${exerciseId}"]`)
+    ?.forEach((summary) => {
+      summary.innerHTML = renderSetLoadSummary(
+        summary.dataset.day,
+        Number(summary.dataset.circuit),
+        summary.dataset.position,
+      );
+    });
+}
+
+
 function resetLoadProgressDisplay(input) {
   input
     .closest?.(".load-field")
@@ -775,8 +803,16 @@ export function handleInput(event) {
     present(
       updateExerciseLog(gateways, { exerciseId, field: setting, value: target.value }),
     );
-    if (setting === "weight") resetLoadProgressDisplay(target);
+    if (setting === "weight") {
+      resetLoadProgressDisplay(target);
+      refreshSetLoadSummaries(exerciseId);
+    }
     if (setting === "notes") showNoteState(target);
+    return;
+  }
+  if (setting === "setStep" && exerciseId) {
+    present(setExerciseSetStep(gateways, { exerciseId, value: target.value }));
+    refreshSetLoadSummaries(exerciseId);
     return;
   }
 

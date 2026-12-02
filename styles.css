@@ -929,6 +929,12 @@ svg {
   fill: currentColor;
 }
 
+/* Matches a favorite whose warm-up set or set type has since changed. */
+.favorite-button.active.needs-update svg {
+  fill: none;
+  stroke-dasharray: 2 1.5;
+}
+
 .favorite-button:disabled {
   cursor: not-allowed;
   opacity: 0.38;
@@ -1181,6 +1187,140 @@ svg {
   display: grid;
   grid-template-columns: 0.8fr 1.2fr;
   gap: 0.45rem;
+}
+
+/* Set type: straight cards look as before; drop and pyramid cards get an
+   accent stripe, a tint, a badge by the name, and their set loads. */
+.set-type-row {
+  display: flex;
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 0.45rem;
+}
+
+.set-type-field {
+  grid-template-columns: auto auto;
+}
+
+.compact-field .set-type-select {
+  max-width: none;
+  padding: 0.05rem 0.3rem;
+  border-radius: 5px;
+  color: var(--ink-soft);
+  background: var(--sand);
+  text-transform: none;
+}
+
+.set-step-field input {
+  width: 3.2rem;
+}
+
+.exercise-item.set-type-drop,
+.exercise-item.set-type-pyramid {
+  margin: 0.2rem -0.55rem;
+  padding: 0.52rem 0.55rem 0.52rem 0.75rem;
+  border-radius: 10px;
+}
+
+.exercise-item.set-type-drop {
+  background: #fff4ed;
+  box-shadow: inset 4px 0 0 var(--orange);
+}
+
+.exercise-item.set-type-pyramid {
+  background: #eef3fb;
+  box-shadow: inset 4px 0 0 #3f6fa6;
+}
+
+.set-type-badge {
+  display: inline-block;
+  margin-left: 0.45rem;
+  padding: 0.12rem 0.5rem;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+
+.set-type-drop .set-type-badge,
+.set-type-drop .compact-field .set-type-select {
+  color: var(--white);
+  background: var(--orange-dark);
+}
+
+.set-type-pyramid .set-type-badge,
+.set-type-pyramid .compact-field .set-type-select {
+  color: var(--white);
+  background: #3f6fa6;
+}
+
+.set-type-drop .set-load-summary {
+  background: #ffe6d6;
+  color: #7a3413;
+}
+
+.set-type-pyramid .set-load-summary {
+  background: #dde8f6;
+  color: #23466f;
+}
+
+.set-type-drop .set-load-sequence b,
+.set-type-pyramid .set-load-sequence b {
+  color: inherit;
+}
+
+.set-load-summary {
+  display: flex;
+  flex: 1 1 12rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.7rem;
+  padding: 0.3rem 0.6rem;
+  border-radius: 9px;
+  background: var(--mint-light);
+  color: var(--forest);
+  font-size: 0.75rem;
+}
+
+.set-load-current {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35rem;
+}
+
+.set-load-current small {
+  color: var(--ink-soft);
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.set-load-current strong {
+  font-size: 0.95rem;
+}
+
+.set-load-current em {
+  color: var(--ink-soft);
+  font-style: normal;
+  font-weight: 700;
+}
+
+.set-load-sequence {
+  color: var(--ink-soft);
+}
+
+.set-load-sequence b {
+  color: var(--forest);
+}
+
+.set-load-empty {
+  color: var(--ink-soft);
+  font-weight: 700;
 }
 
 .load-control {
@@ -3553,6 +3693,11 @@ svg {
   margin-top: 0.2rem;
   color: var(--ink-soft);
   font-size: 0.65rem;
+}
+
+.favorite-option .favorite-update-hint {
+  color: var(--orange-dark);
+  font-weight: 700;
 }
 
 .favorite-option .favorite-last-done {

@@ -1,3 +1,5 @@
+import { migrateFavoriteName } from "../entities/favorites";
+import { normalizeSetStep, normalizeSetType } from "../entities/set-types";
 import { gateways } from "../gateways/registry";
 import { ACTIVATOR_LABEL, DEFAULT_CIRCUIT_REP_BUDGET, DEFAULT_WORKOUT_DURATION_MS } from "../config/constants";
 import { DAY_CONFIG, SPLIT_PRESETS } from "../data/training";
@@ -245,6 +247,11 @@ export function normalizeState(candidate) {
                 ),
                 repBasis: assignmentRepBasis(assignment),
               };
+              // Set types were briefly saved per favorite, not per exercise.
+              withSetType(
+                normalizedAssignment,
+                assignment.setType ?? favorite.setType,
+              );
               return normalizedAssignment;
             });
           const exerciseNames = assignments
@@ -254,8 +261,13 @@ export function normalizeState(candidate) {
             .filter(Boolean);
           const migrated = {
             ...favorite,
+            name: migrateFavoriteName(String(favorite.name ?? ""), exerciseNames),
             assignments,
             exerciseNames,
+            warmup:
+              favorite.warmup && typeof favorite.warmup.exerciseId === "string"
+                ? assignmentWithoutSetupScore(favorite.warmup)
+                : null,
             signature: assignments
               .map(
                 (assignment) =>
@@ -269,6 +281,7 @@ export function normalizeState(candidate) {
           migrated.previousCompletedAt = validIsoDate(
             favorite.previousCompletedAt,
           );
+          delete migrated.setType;
           delete migrated.totalScore;
           delete migrated.bridge;
           return migrated;
@@ -324,6 +337,7 @@ export function normalizeState(candidate) {
         loadBasis: ["total", "each"].includes(loaded.loadBasis)
           ? loaded.loadBasis
           : "total",
+        setStep: normalizeSetStep(loaded.setStep),
         notes: String(loaded.notes ?? "").slice(0, 1000),
       };
     }
@@ -504,6 +518,13 @@ export function normalizeState(candidate) {
         circuit.optionalActivatorCompleted,
       );
       circuit.optionalActivator = loadedOptionalActivator;
+      // Set types were briefly saved per circuit, not per exercise.
+      const legacyCircuit = circuit as typeof circuit & { setType?: unknown };
+      loadedAssignments.forEach((assignment) =>
+        withSetType(assignment, assignment.setType ?? legacyCircuit.setType),
+      );
+      if (circuit.optionalActivator) delete circuit.optionalActivator.setType;
+      delete legacyCircuit.setType;
       circuit.completionCredited =
         typeof circuit.completionCredited === "boolean"
           ? circuit.completionCredited
@@ -625,4 +646,13 @@ export function migrateTotalBodyActivators(week, excludedIds = new Set()) {
     circuit.optionalActivatorCompleted = false;
     used.add(replacement.id);
   }
+}
+
+
+// Straight sets are stored as no set type, so older saves need no change.
+function withSetType(assignment, value) {
+  const setType = normalizeSetType(value);
+  if (setType === "straight") delete assignment.setType;
+  else assignment.setType = setType;
+  return assignment;
 }

@@ -53,7 +53,7 @@ export function validateWeek(week) {
       }
       if (typeof circuit.optionalActivatorCompleted !== "boolean") {
         issues.push(
-          `${day.name} circuit ${circuit.number} must track its optional activator.`,
+          `${day.name} circuit ${circuit.number} must track its warm-up set.`,
         );
       }
       const optionalActivatorExercise = gateways.exercises.find(
@@ -70,7 +70,7 @@ export function validateWeek(week) {
         )
       ) {
         issues.push(
-          `${day.name} circuit ${circuit.number} must have one eligible optional total-body activator.`,
+          `${day.name} circuit ${circuit.number} must have one eligible warm-up set exercise.`,
         );
       }
       if (typeof circuit.completionCredited !== "boolean") {

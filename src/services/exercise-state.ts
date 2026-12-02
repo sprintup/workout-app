@@ -1,3 +1,4 @@
+import { DEFAULT_SET_STEP } from "../entities/set-types";
 import { gateways } from "../gateways/registry";
 import { cleanRepValue, defaultMeasureType } from "../entities/exercise-state";
 import type { ExerciseStats } from "../types";
@@ -15,6 +16,7 @@ export function initialExerciseState(): Record<string, ExerciseStats> {
         measureType: defaultMeasureType(exercise),
         weight: "",
         loadBasis: "total" as const,
+        setStep: DEFAULT_SET_STEP,
         notes: "",
       },
     ]),
