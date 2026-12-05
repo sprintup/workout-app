@@ -1,7 +1,7 @@
 import { normalizeWorkoutTarget } from "../../entities/targets";
 import { ACTIVATOR_LABEL } from "../../config/constants";
 import { DAY_CONFIG } from "../../data/training";
-import { qualifiesAsOptionalActivator } from "../../services/generation";
+import { qualifiesAsWarmupSet } from "../../services/generation";
 import { circuitExerciseIds } from "../../entities/circuits";
 import type { Gateways } from "../../gateways/gateways";
 import { favoriteUnavailableReason } from "../../services/favorites";
@@ -28,7 +28,7 @@ function usableWarmup(gateways: Gateways, favorite, target: FavoriteSlot) {
     day.target,
     DAY_CONFIG.find((config) => config.id === target.dayId)?.defaultTarget,
   );
-  return qualifiesAsOptionalActivator(gateways.exercises.find(id), targetId);
+  return qualifiesAsWarmupSet(gateways.exercises.find(id), targetId);
 }
 
 export function applyFavoriteCircuit(

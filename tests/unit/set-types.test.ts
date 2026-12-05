@@ -1,3 +1,5 @@
+import { replaceExercise } from "../../src/interactors/circuits/replace-exercise";
+import { defaultReplacementQuery, replacementOptions } from "../../src/services/replacement";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { currentRoundIndex, normalizeSetStep, roundLoads } from "../../src/entities/set-types";
@@ -87,4 +89,19 @@ test("a set type saved on a whole circuit moves onto each of its exercises", () 
   assert.equal((circuit as any).setType, undefined);
   assert.equal(circuit.first.setType, "pyramid");
   assert.equal(circuit.second.setType, "pyramid");
+});
+
+test("the warm-up set can be any exercise, not just a total-body one, and keeps it through a reload", () => {
+  const gateways = createTestGateways();
+  const dayId = trainingDay(gateways);
+  const context = { dayId, circuitIndex: 0, position: "optionalActivator" as const, mode: "replace" as const };
+  const choice = replacementOptions(defaultReplacementQuery(context))
+    .map((option) => option.exercise)
+    .find((exercise) => !exercise.total_body_activator);
+  assert.ok(choice, "the warm-up picker should list exercises that aren't total-body");
+
+  const result = replaceExercise(gateways, { target: context, exerciseId: choice!.id, showAll: false });
+  assert.equal(result.changed, true);
+  gateways.appState.restore(gateways.appState.snapshot());
+  assert.equal(gateways.week.day(dayId).circuits[0].optionalActivator!.exerciseId, choice!.id);
 });

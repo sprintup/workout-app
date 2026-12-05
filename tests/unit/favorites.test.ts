@@ -109,3 +109,41 @@ test("applying a favorite brings its set types and warm-up set; one without a wa
   applyFavoriteCircuit(gateways, { favoriteId: favorite.id, target: { dayId, circuitIndex: 2 } });
   assert.equal(circuits[2].optionalActivator!.exerciseId, keptWarmupId);
 });
+
+test("changing a set type in a circuit that matches a favorite saves it to that favorite", () => {
+  const gateways = createTestGateways();
+  const dayId = trainingDay(gateways);
+  toggleFavoriteCircuit(gateways, { dayId, circuitIndex: 0, name: "Leg burner" });
+
+  const result = setAssignmentSetType(gateways, {
+    dayId,
+    circuitIndex: 0,
+    position: "second",
+    setType: "drop",
+  });
+  assert.match(result.toast!.message, /Saved to favorite "Leg burner"\./);
+  let [favorite] = gateways.favorites.all();
+  assert.equal(favorite.assignments[1].setType, "drop");
+  assert.equal(favoriteNeedsUpdate(favorite, gateways.week.day(dayId).circuits[0]), false);
+
+  setAssignmentSetType(gateways, { dayId, circuitIndex: 0, position: "second", setType: "straight" });
+  [favorite] = gateways.favorites.all();
+  assert.equal("setType" in favorite.assignments[1], false);
+});
+
+test("a favorite's warm-up set stays after a reload even when another circuit uses it", () => {
+  const gateways = createTestGateways();
+  const dayId = trainingDay(gateways);
+  const circuits = () => gateways.week.day(dayId).circuits;
+  toggleFavoriteCircuit(gateways, { dayId, circuitIndex: 0, name: "Warm start" });
+  const warmupId = circuits()[0].optionalActivator!.exerciseId;
+  applyFavoriteCircuit(gateways, {
+    favoriteId: gateways.favorites.all()[0].id,
+    target: { dayId, circuitIndex: 1 },
+  });
+  assert.equal(circuits()[1].optionalActivator!.exerciseId, warmupId);
+
+  gateways.appState.restore(gateways.appState.snapshot());
+  assert.equal(circuits()[0].optionalActivator!.exerciseId, warmupId);
+  assert.equal(circuits()[1].optionalActivator!.exerciseId, warmupId);
+});

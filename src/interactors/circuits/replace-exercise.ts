@@ -50,7 +50,6 @@ export function replaceExercise(
   const next = gateways.exercises.find(input.exerciseId);
   if (
     !next ||
-    (target.position === "optionalActivator" && !next.total_body_activator) ||
     (!input.showAll && !matchesAutomaticReplacementEligibility(next, target))
   )
     return unchanged();

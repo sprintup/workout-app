@@ -15,7 +15,7 @@ import { defaultDesignationLabel, isRemovedArmsUpperTarget, normalizeWorkoutTarg
 import { normalizeTimerDuration } from "../entities/timer";
 import { normalizeCycleOverrides } from "./cycle-schedule";
 import { exerciseEquipmentCatalog } from "./exercise-catalog";
-import { matchesSlot, qualifiesAsOptionalActivator } from "./generation";
+import { matchesSlot, qualifiesAsOptionalActivator, qualifiesAsWarmupSet } from "./generation";
 import { assignCircuitRepBudget, assignmentRepBasis } from "./reps";
 import { createState } from "./state-factory";
 import { circuitDefinitionsForTarget, withBodyPartFilter } from "./targeting";
@@ -595,11 +595,12 @@ export function migrateTotalBodyActivators(week, excludedIds = new Set()) {
     for (const circuit of week.days[day.id].circuits) {
       const assignment = circuit.optionalActivator;
       const exercise = gateways.exercises.find(assignment?.exerciseId);
+      // A warm-up set the user chose stays, even when it is used elsewhere
+      // in the week; only a missing, hidden or deleted one is replaced.
       if (
         assignment &&
-        qualifiesAsOptionalActivator(exercise, targetId) &&
-        !excludedIds.has(exercise.id) &&
-        !used.has(exercise.id)
+        qualifiesAsWarmupSet(exercise, targetId) &&
+        !excludedIds.has(exercise.id)
       ) {
         circuit.optionalActivator = {
           ...assignment,

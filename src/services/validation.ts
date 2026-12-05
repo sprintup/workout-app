@@ -5,7 +5,7 @@ import { idFor, normalizeBodyParts } from "../entities/exercise";
 import { normalizeWorkoutTarget, workoutTarget } from "../entities/targets";
 import { includesAny } from "../entities/text";
 import { transitionCost } from "../entities/transitions";
-import { matchesSlot, qualifiesAsOptionalActivator } from "./generation";
+import { matchesSlot, qualifiesAsWarmupSet } from "./generation";
 import { circuitDefinitionsForTarget, withBodyPartFilter } from "./targeting";
 
 
@@ -64,13 +64,13 @@ export function validateWeek(week) {
         day.defaultTarget,
       );
       if (
-        !qualifiesAsOptionalActivator(
+        !qualifiesAsWarmupSet(
           optionalActivatorExercise,
           circuitTargetId,
         )
       ) {
         issues.push(
-          `${day.name} circuit ${circuit.number} must have one eligible warm-up set exercise.`,
+          `${day.name} circuit ${circuit.number} must have a warm-up set exercise it can use.`,
         );
       }
       if (typeof circuit.completionCredited !== "boolean") {

@@ -17,19 +17,13 @@ import { allAssignments } from "./week";
 export function matchesAutomaticReplacementEligibility(exercise, context) {
   if (!exercise || !context) return false;
   if (
-    context.position === "optionalActivator" &&
-    !exercise.total_body_activator
-  ) {
-    return false;
-  }
-  if (
     isNoEquipmentTarget(targetIdForDay(context.dayId)) &&
     !isEquipmentFreeExercise(exercise)
   ) {
     return false;
   }
   if (!matchesDayTargetMuscles(exercise, context.dayId)) return false;
-  // Total-body activators aren't tied to the circuit's muscles.
+  // The warm-up set isn't tied to the circuit's muscles.
   if (context.position === "optionalActivator") return true;
   const circuit = gateways.week.current()?.days?.[context.dayId]
     ?.circuits?.[context.circuitIndex];

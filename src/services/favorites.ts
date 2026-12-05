@@ -32,6 +32,38 @@ export function favoritesForDay(dayId) {
 
 
 /**
+ * Saves the circuit's exercise set types to every favorite of the day's cycle
+ * that the circuit matches, and returns the names of the favorites changed.
+ */
+export function saveSetTypesToFavorites(dayId, circuit): string[] {
+  const signature = favoriteSignature(circuit);
+  const matching = new Set(
+    favoritesForDay(dayId)
+      .filter((favorite) => favorite.signature === signature)
+      .map((favorite) => favorite.id),
+  );
+  if (!matching.size) return [];
+  const assignments = mainAssignments(circuit);
+  const names: string[] = [];
+  gateways.favorites.replaceAll(
+    gateways.favorites.all().map((favorite) => {
+      if (!matching.has(favorite.id)) return favorite;
+      names.push(favorite.name);
+      return {
+        ...favorite,
+        assignments: favorite.assignments.map((saved, index) => {
+          const { setType: _previous, ...rest } = saved;
+          const setType = normalizeSetType(assignments[index]?.setType);
+          return setType === "straight" ? rest : { ...rest, setType };
+        }),
+      };
+    }),
+  );
+  return names;
+}
+
+
+/**
  * Records (or, when a finished circuit is reopened, undoes) a completion on
  * every favorite of the day's cycle that this circuit matches.
  */

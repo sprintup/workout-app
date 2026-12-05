@@ -2815,7 +2815,7 @@
     const previous = previousOverride || (oldCircuit && ["first", "second"].includes(position) ? mainAssignments(oldCircuit).find(
       (assignment) => assignment.slotKey === position
     ) || oldCircuit[position] : oldCircuit?.[position]);
-    if (previous?.locked && !gateways.exercises.isDeleted(previous.exerciseId) && !gateways.exercises.isHidden(previous.exerciseId) && gateways.exercises.has(previous.exerciseId) && matchesSlot(gateways.exercises.find(previous.exerciseId), slot)) {
+    if (previous?.locked && !gateways.exercises.isDeleted(previous.exerciseId) && !gateways.exercises.isHidden(previous.exerciseId) && gateways.exercises.has(previous.exerciseId) && (position === "optionalActivator" ? !slot.noEquipmentOnly || isEquipmentFreeExercise(gateways.exercises.find(previous.exerciseId)) : matchesSlot(gateways.exercises.find(previous.exerciseId), slot))) {
       if (!used.has(previous.exerciseId) || previous.cycleLock)
         return { ...previous };
     }
@@ -2946,6 +2946,11 @@
   function qualifiesAsOptionalActivator(exercise, targetId) {
     return Boolean(
       exercise?.total_body_activator && (!isNoEquipmentTarget(targetId) || isEquipmentFreeExercise(exercise))
+    );
+  }
+  function qualifiesAsWarmupSet(exercise, targetId) {
+    return Boolean(
+      exercise && (!isNoEquipmentTarget(targetId) || isEquipmentFreeExercise(exercise))
     );
   }
   function optionalActivatorSlot(targetId = "total_body") {
@@ -3445,12 +3450,12 @@
           dayData.target,
           day.defaultTarget
         );
-        if (!qualifiesAsOptionalActivator(
+        if (!qualifiesAsWarmupSet(
           optionalActivatorExercise,
           circuitTargetId
         )) {
           issues.push(
-            `${day.name} circuit ${circuit.number} must have one eligible warm-up set exercise.`
+            `${day.name} circuit ${circuit.number} must have a warm-up set exercise it can use.`
           );
         }
         if (typeof circuit.completionCredited !== "boolean") {
@@ -3980,7 +3985,7 @@
       for (const circuit of week.days[day.id].circuits) {
         const assignment = circuit.optionalActivator;
         const exercise = gateways.exercises.find(assignment?.exerciseId);
-        if (assignment && qualifiesAsOptionalActivator(exercise, targetId) && !excludedIds.has(exercise.id) && !used.has(exercise.id)) {
+        if (assignment && qualifiesAsWarmupSet(exercise, targetId) && !excludedIds.has(exercise.id)) {
           circuit.optionalActivator = {
             ...assignment,
             slotLabel: ACTIVATOR_LABEL,
@@ -4745,6 +4750,90 @@
     });
   }
 
+  // src/services/favorites.ts
+  function favoriteSignature(circuit) {
+    return mainAssignments(circuit).map(
+      (assignment) => `${assignment.exerciseId}:${assignmentReps(assignment)}:${assignmentRepBasis(assignment)}`
+    ).join("|");
+  }
+  function favoritesForDay(dayId) {
+    const cycleId = gateways.week.current().days[dayId]?.cycleId;
+    const favorites = gateways.favorites.all().filter((favorite) => favorite.cycleId === cycleId);
+    const completedAt = (favorite) => favorite.lastCompletedAt ? Date.parse(favorite.lastCompletedAt) || 0 : 0;
+    return favorites.sort((a, b) => completedAt(a) - completedAt(b));
+  }
+  function saveSetTypesToFavorites(dayId, circuit) {
+    const signature = favoriteSignature(circuit);
+    const matching = new Set(
+      favoritesForDay(dayId).filter((favorite) => favorite.signature === signature).map((favorite) => favorite.id)
+    );
+    if (!matching.size) return [];
+    const assignments = mainAssignments(circuit);
+    const names = [];
+    gateways.favorites.replaceAll(
+      gateways.favorites.all().map((favorite) => {
+        if (!matching.has(favorite.id)) return favorite;
+        names.push(favorite.name);
+        return {
+          ...favorite,
+          assignments: favorite.assignments.map((saved, index) => {
+            const { setType: _previous, ...rest } = saved;
+            const setType = normalizeSetType(assignments[index]?.setType);
+            return setType === "straight" ? rest : { ...rest, setType };
+          })
+        };
+      })
+    );
+    return names;
+  }
+  function recordFavoriteCompletion(dayId, circuit, completed) {
+    const signature = favoriteSignature(circuit);
+    const matching = new Set(
+      favoritesForDay(dayId).filter((favorite) => favorite.signature === signature).map((favorite) => favorite.id)
+    );
+    if (!matching.size) return;
+    const now = gateways.clock.nowIso();
+    gateways.favorites.replaceAll(
+      gateways.favorites.all().map((favorite) => {
+        if (!matching.has(favorite.id)) return favorite;
+        if (completed)
+          return {
+            ...favorite,
+            previousCompletedAt: favorite.lastCompletedAt ?? null,
+            lastCompletedAt: now
+          };
+        return {
+          ...favorite,
+          lastCompletedAt: favorite.previousCompletedAt ?? null,
+          previousCompletedAt: null
+        };
+      })
+    );
+  }
+  function appliedFavorite(dayId, circuit) {
+    if (!circuit) return null;
+    const signature = favoriteSignature(circuit);
+    return favoritesForDay(dayId).find(
+      (favorite) => favorite.signature === signature
+    ) || null;
+  }
+  function favoriteNeedsUpdate(favorite, circuit) {
+    if (!favorite || !circuit) return false;
+    const circuitAssignments = mainAssignments(circuit);
+    return (favorite.warmup?.exerciseId ?? null) !== (circuit.optionalActivator?.exerciseId ?? null) || favorite.assignments.some(
+      (assignment, index) => normalizeSetType(assignment.setType) !== normalizeSetType(circuitAssignments[index]?.setType)
+    );
+  }
+  function favoriteUnavailableReason(favorite, target) {
+    const assignments = favorite.assignments;
+    const ids = assignments.map((assignment) => assignment.exerciseId);
+    if (ids.some((id) => !gateways.exercises.has(id)))
+      return "An exercise is no longer in the library";
+    if (ids.some((id) => gateways.exercises.isHidden(id) || gateways.exercises.isDeleted(id)))
+      return "Contains a hidden or deleted exercise";
+    return "";
+  }
+
   // src/services/circuit-editing.ts
   function slotFor(context) {
     if (context.position === "optionalActivator")
@@ -4816,10 +4905,13 @@
     if (normalizeSetType(assignment.setType) === setType) return unchanged();
     if (setType === "straight") delete assignment.setType;
     else assignment.setType = setType;
+    const circuit = gateways2.week.day(input.dayId).circuits[input.circuitIndex];
+    const favorites = saveSetTypesToFavorites(input.dayId, circuit);
     const name = gateways2.exercises.find(assignment.exerciseId)?.name || "Exercise";
+    const saved = favorites.length ? ` Saved to favorite "${favorites.join('", "')}".` : "";
     return changed({
-      refresh: ["all"],
-      toast: `${name}: ${setTypeLabel(setType).toLowerCase()}.`
+      refresh: ["all", "favorite-results"],
+      toast: `${name}: ${setTypeLabel(setType).toLowerCase()}.${saved}`
     });
   }
 
@@ -4915,9 +5007,6 @@
   // src/services/replacement.ts
   function matchesAutomaticReplacementEligibility(exercise, context) {
     if (!exercise || !context) return false;
-    if (context.position === "optionalActivator" && !exercise.total_body_activator) {
-      return false;
-    }
     if (isNoEquipmentTarget(targetIdForDay(context.dayId)) && !isEquipmentFreeExercise(exercise)) {
       return false;
     }
@@ -5001,7 +5090,7 @@
     const { target } = input;
     const assignment = assignmentFor(target);
     const next = gateways2.exercises.find(input.exerciseId);
-    if (!next || target.position === "optionalActivator" && !next.total_body_activator || !input.showAll && !matchesAutomaticReplacementEligibility(next, target))
+    if (!next || !input.showAll && !matchesAutomaticReplacementEligibility(next, target))
       return unchanged();
     const circuit = gateways2.week.day(target.dayId).circuits[target.circuitIndex];
     const repeatedElsewhere = allAssignments().some(
@@ -5594,66 +5683,6 @@
     return changed({ refresh: ["all"], toast: message });
   }
 
-  // src/services/favorites.ts
-  function favoriteSignature(circuit) {
-    return mainAssignments(circuit).map(
-      (assignment) => `${assignment.exerciseId}:${assignmentReps(assignment)}:${assignmentRepBasis(assignment)}`
-    ).join("|");
-  }
-  function favoritesForDay(dayId) {
-    const cycleId = gateways.week.current().days[dayId]?.cycleId;
-    const favorites = gateways.favorites.all().filter((favorite) => favorite.cycleId === cycleId);
-    const completedAt = (favorite) => favorite.lastCompletedAt ? Date.parse(favorite.lastCompletedAt) || 0 : 0;
-    return favorites.sort((a, b) => completedAt(a) - completedAt(b));
-  }
-  function recordFavoriteCompletion(dayId, circuit, completed) {
-    const signature = favoriteSignature(circuit);
-    const matching = new Set(
-      favoritesForDay(dayId).filter((favorite) => favorite.signature === signature).map((favorite) => favorite.id)
-    );
-    if (!matching.size) return;
-    const now = gateways.clock.nowIso();
-    gateways.favorites.replaceAll(
-      gateways.favorites.all().map((favorite) => {
-        if (!matching.has(favorite.id)) return favorite;
-        if (completed)
-          return {
-            ...favorite,
-            previousCompletedAt: favorite.lastCompletedAt ?? null,
-            lastCompletedAt: now
-          };
-        return {
-          ...favorite,
-          lastCompletedAt: favorite.previousCompletedAt ?? null,
-          previousCompletedAt: null
-        };
-      })
-    );
-  }
-  function appliedFavorite(dayId, circuit) {
-    if (!circuit) return null;
-    const signature = favoriteSignature(circuit);
-    return favoritesForDay(dayId).find(
-      (favorite) => favorite.signature === signature
-    ) || null;
-  }
-  function favoriteNeedsUpdate(favorite, circuit) {
-    if (!favorite || !circuit) return false;
-    const circuitAssignments = mainAssignments(circuit);
-    return (favorite.warmup?.exerciseId ?? null) !== (circuit.optionalActivator?.exerciseId ?? null) || favorite.assignments.some(
-      (assignment, index) => normalizeSetType(assignment.setType) !== normalizeSetType(circuitAssignments[index]?.setType)
-    );
-  }
-  function favoriteUnavailableReason(favorite, target) {
-    const assignments = favorite.assignments;
-    const ids = assignments.map((assignment) => assignment.exerciseId);
-    if (ids.some((id) => !gateways.exercises.has(id)))
-      return "An exercise is no longer in the library";
-    if (ids.some((id) => gateways.exercises.isHidden(id) || gateways.exercises.isDeleted(id)))
-      return "Contains a hidden or deleted exercise";
-    return "";
-  }
-
   // src/interactors/favorites/apply-favorite-circuit.ts
   function usableWarmup(gateways2, favorite, target) {
     const id = favorite.warmup?.exerciseId;
@@ -5665,7 +5694,7 @@
       day.target,
       DAY_CONFIG.find((config) => config.id === target.dayId)?.defaultTarget
     );
-    return qualifiesAsOptionalActivator(gateways2.exercises.find(id), targetId);
+    return qualifiesAsWarmupSet(gateways2.exercises.find(id), targetId);
   }
   function applyFavoriteCircuit(gateways2, input) {
     const { target } = input;

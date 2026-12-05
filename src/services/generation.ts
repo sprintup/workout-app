@@ -138,7 +138,10 @@ export function preservedAssignment(
     !gateways.exercises.isDeleted(previous.exerciseId) &&
     !gateways.exercises.isHidden(previous.exerciseId) &&
     gateways.exercises.has(previous.exerciseId) &&
-    matchesSlot(gateways.exercises.find(previous.exerciseId), slot)
+    (position === "optionalActivator"
+      ? !slot.noEquipmentOnly ||
+        isEquipmentFreeExercise(gateways.exercises.find(previous.exerciseId))
+      : matchesSlot(gateways.exercises.find(previous.exerciseId), slot))
   ) {
     if (!used.has(previous.exerciseId) || previous.cycleLock)
       return { ...previous };
@@ -330,6 +333,20 @@ export function isNoEquipmentTarget(targetId) {
 export function qualifiesAsOptionalActivator(exercise, targetId) {
   return Boolean(
     exercise?.total_body_activator &&
+    (!isNoEquipmentTarget(targetId) || isEquipmentFreeExercise(exercise)),
+  );
+}
+
+
+/**
+ * Any exercise can be a circuit's warm-up set, except that a no-equipment
+ * day needs one without equipment. New weeks still pick total-body
+ * activators for it (qualifiesAsOptionalActivator); this is what the user
+ * may choose instead.
+ */
+export function qualifiesAsWarmupSet(exercise, targetId) {
+  return Boolean(
+    exercise &&
     (!isNoEquipmentTarget(targetId) || isEquipmentFreeExercise(exercise)),
   );
 }
